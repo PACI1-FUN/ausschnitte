@@ -185,3 +185,15 @@ dialog::backdrop{background:rgb(10 11 12/.5)}
 .block span{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
 .block small{display:block;margin-top:6px;font-size:13px;font-weight:800;color:var(--mute)}
 .block[aria-pressed=true]{border-color:var(--ink)}
+.lines{padding:2px 12px}
+.line{display:grid;grid-template-columns:1fr 44px;gap:8px;align-items:center;border-top:1px solid var(--line)}.line:first-child{border:0}
+.line .open{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:center;padding:8px 0;min-height:56px}
+.line .tile{width:40px;height:40px;border-radius:11px;font-size:21px}.line .ti{font-size:15.5px}.line .st{font-size:13px}
+.line .chk{width:32px;height:32px;position:relative;justify-self:center}.line .chk::after{content:"";position:absolute;inset:-8px}.line .chk svg{width:16px}
+.bundles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.bundles .card{display:grid;justify-items:center;align-content:start;gap:2px;padding:12px 6px;text-align:center}
+.bundles big{font-size:28px;line-height:1.2}.bundles b{font-weight:800;font-size:14px;line-height:1.2;max-width:100%;overflow-wrap:anywhere;hyphens:auto}.bundles small{font-size:13px;color:var(--mute)}
+.group summary{min-height:52px}
+.pair .btn:nth-child(3){grid-column:1/-1}
+@media(min-width:760px){.bundles{grid-template-columns:repeat(6,1fr)}}
+.line.read .ti{text-decoration:none}
