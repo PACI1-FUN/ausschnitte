@@ -22,7 +22,7 @@ const LOKAL = window.LOKAL || null;
 const photoUrl = (id) => (LOKAL ? LOKAL.url(id) : "/_blob/" + encodeURIComponent(id));
 
 // ---------- Zustand ----------
-const SETTINGS = { type: "settings", welcomed: false, hideExamples: false, name: "", term: 90, noticeSeen: false, kochen: true, themes: START_THEMES, patterns: null };
+const SETTINGS = { type: "settings", welcomed: false, hideExamples: false, name: "", term: 90, noticeSeen: false, kochen: true, rezepte: true, themes: START_THEMES, patterns: null };
 const S = { tab: "heute", open: null, edit: null, theme: null, sub: "", q: "", filter: "alle", limit: 40, draft: null, aiPatterns: null, busy: "" };
 let settings = structuredClone(SETTINGS);
 let mine = new Map();
@@ -45,11 +45,14 @@ const topic = (a) => topicsOf(a).map(label).join(" + ") || "Ohne Thema";
 function upgradeArticle({ theme, sub, ...a }) {
   return { ...a, topics: a.topics || (theme ? [{ theme, subs: sub ? [sub] : [] }] : []) };
 }
-// Das Thema Kochen kam später dazu: einmal ergänzen, nach dem Löschen nicht wieder
+// Kochen und Rezepte kamen später dazu: je einmal ergänzen, nach dem Löschen nicht wieder
 function upgradeSettings(v) {
-  const s = { ...structuredClone(SETTINGS), ...structuredClone(v), kochen: true };
-  if (!v.kochen && !s.themes.some((t) => t.id === "kochen" || t.name.toLowerCase() === "kochen"))
-    s.themes.splice(s.themes.findIndex((t) => t.id === "essen") + 1 || s.themes.length, 0, structuredClone(START_THEMES.find((t) => t.id === "kochen")));
+  const s = { ...structuredClone(SETTINGS), ...structuredClone(v), kochen: true, rezepte: true };
+  for (const [id, after] of [["kochen", "essen"], ["rezepte", "kochen"]]) {
+    const add = structuredClone(START_THEMES.find((t) => t.id === id));
+    if (!v[id] && !s.themes.some((t) => t.id === id || t.name.toLowerCase() === add.name.toLowerCase()))
+      s.themes.splice(s.themes.findIndex((t) => t.id === after) + 1 || s.themes.length, 0, add);
+  }
   return s;
 }
 
@@ -115,8 +118,15 @@ function sheet(html) {
   const d = $("#sheet");
   d.innerHTML = html;
   if (!d.open) d.showModal();
+  grow(d);
   d.scrollTop = 0;
 }
+// Felder wachsen mit ihrem Inhalt, damit lange Titel ganz zu sehen sind
+function grow(root = document) {
+  root.querySelectorAll("textarea[data-grow]").forEach((t) => { t.style.height = "auto"; t.style.height = t.scrollHeight + t.offsetHeight - t.clientHeight + "px"; });
+}
+const titleField = (id, v) => `<textarea id="${id}" data-grow data-line rows="1" maxlength="200" enterkeyhint="done">${h(v)}</textarea>`;
+const oneLine = (v) => v.replace(/\s*\n\s*/g, " ");
 const closeSheet = () => $("#sheet").open && $("#sheet").close();
 const sheetHead = (t) => `<div class="bar"><h2>${h(t)}</h2><button class="ico" data-act="closeSheet" aria-label="Schliessen">${svg("close")}</button></div>`;
 $("#sheet").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeSheet(); });
@@ -177,7 +187,9 @@ function readLocally({ lines, text }) {
   return { title, text, a1: (rest.match(/[^.!?]+[.!?]+/g) || []).slice(0, 2).join("").trim().slice(0, 700), topics: guessTheme(title + " " + text) };
 }
 function guessTheme(text) {
-  const words = text.toLowerCase(), hits = (list) => list.reduce((n, w) => n + words.split(w.toLowerCase()).length - 1, 0);
+  // Treffer nur am Wortanfang, sonst steckt «Teig» in «steigen». Kurze Wörter müssen ganz stimmen.
+  const words = text.toLowerCase().match(/\p{L}+/gu) || [];
+  const hits = (list) => list.reduce((n, w) => { const k = w.trim().toLowerCase(); return n + words.filter((x) => (k.length > 3 ? x.startsWith(k) : x === k)).length; }, 0);
   const all = settings.themes.map((t) => ({ t, n: hits([t.name, ...t.subs, ...(HINTS[t.id] || [])]) })).filter((x) => x.n >= 2).sort((a, b) => b.n - a.n);
   return all.filter((x) => x.n >= all[0].n * 0.5).slice(0, 2).map(({ t }) => {
     const sub = t.subs.map((s) => ({ s, n: hits([s, ...(HINTS[s] || [])]) })).sort((a, b) => b.n - a.n)[0];
@@ -287,7 +299,7 @@ const helpSheet = (open) => sheet(`${sheetHead("Hilfe")}<div class="help"><secti
   ${help("Genauigkeit der Inhalte", ["Erkannte Texte und Abstracts können Fehler enthalten. Vergleiche vor allem Zahlen, Mengen und Namen mit dem Original.", "Abstracts zu Gesundheit, Recht oder Geld ersetzen keine Beratung."])}
   ${help("Urheberrecht", ["Zeitungsartikel sind meist geschützt. Die Kopien sind für dich persönlich gedacht. Gib sie nicht ohne Erlaubnis weiter und veröffentliche sie nicht."])}
   ${help("Gute Fotos für die Texterkennung", ["Nur den Artikel ins Bild nehmen, ohne die Nachbarartikel.", "Nah ran und das Papier flach hinlegen.", "Lange Artikel auf mehrere Fotos aufteilen und danach «Ein Artikel» wählen.", LOKAL && "Gelesen wird gedruckter Text auf Deutsch. Handschrift erkennt die App auf dem Gerät nicht."])}
-  ${help("Artikel bearbeiten und zuordnen", ["Öffne einen Artikel und tippe auf «Bearbeiten» oder «Themen ändern».", "Ein Artikel kann zu mehreren Themen gehören, zum Beispiel Essen und Gesundheit.", "Ein einzelnes Foto löschst du mit dem ✕ auf dem Foto."])}</div>`);
+  ${help("Artikel bearbeiten und zuordnen", ["Öffne einen Artikel und tippe auf «Bearbeiten» oben rechts oder auf «Themen ändern».", "Steckt in einem Text Verschiedenes, zum Beispiel Wissen über Zwiebeln und ein Rezept, mach daraus mehrere Einträge. Das geht beim Ablegen und auch später unten im Artikel.", "Ein Artikel kann zu mehreren Themen gehören, zum Beispiel Essen und Gesundheit.", "Ein einzelnes Foto löschst du mit dem ✕ auf dem Foto."])}</div>`);
 
 function viewToday() {
   const items = all(), due = items.filter(isDue), rest = items.filter((a) => !isDue(a));
@@ -428,17 +440,18 @@ const viewMore = () => `<h1>Mehr ⚙️</h1>
 const termChips = (val, act) => TERMS.map(([d, t]) => chip(t, val === d, act, d)).join("") + chip(TERMS.some(([d]) => d === val) ? "Eigene Frist" : `${val} Tage`, !TERMS.some(([d]) => d === val), act, "own");
 
 // ---------- Detail ----------
-const viewDetail = (a) => `<div class="detail"><div class="bar"><button class="ico" data-act="back" aria-label="Zurück">${svg("back")}</button><span style="flex:1"></span>${chip(a.read ? "Gelesen" : "Als gelesen markieren", a.read, "readHere", a.id)}</div>
+const viewDetail = (a) => `<div class="detail"><div class="bar stay"><button class="ico" data-act="back" aria-label="Zurück">${svg("back")}</button><span style="flex:1"></span><button class="btn sm pri" data-act="editArticle" data-id="${h(a.id)}">✏️ Bearbeiten</button></div>
   ${a.photos.length ? `<div class="photos">${a.photos.map((p, i) => `<div><button data-act="zoom" data-id="${h(a.id)}" data-v="${h(p)}" aria-label="Foto ${i + 1} vergrössern"><img src="${h(photoUrl(p))}" alt="Foto ${i + 1} von ${h(a.title)}"></button><button class="x" data-act="dropPhoto" data-id="${h(a.id)}" data-v="${h(p)}" aria-label="Foto ${i + 1} löschen">✕</button></div>`).join("")}</div>` : ""}
   <h1>${a.photos.length ? "" : h(a.emoji || "📰") + " "}${h(a.title)}</h1><p class="mute" style="margin-top:6px">${h([a.kind, a.source, a.date].filter(Boolean).join(" · "))} · Abgelegt am ${day(a.created)}</p>
   <div class="meta">${topicsOf(a).map((x) => `<button class="chip" data-act="goTheme" data-v="${h(x.theme)}">${h(x.t.emoji + " " + label(x))}</button>`).join("") || '<span class="pill">Ohne Thema</span>'}</div>
-  <div class="pair"><button class="btn sm" data-act="editArticle" data-id="${h(a.id)}">✏️ Bearbeiten</button><button class="btn sm" data-act="pickTheme" data-id="${h(a.id)}">🗂️ Themen ändern</button></div>
+  <div class="pair"><button class="btn sm" data-act="pickTheme" data-id="${h(a.id)}">🗂️ Themen ändern</button><button class="btn sm" data-act="readHere" data-v="${h(a.id)}" aria-pressed="${!!a.read}">${a.read ? "✓ Gelesen" : "Als gelesen"}</button></div>
   ${a.a1 || a.a2 ? abstract(a) : `<section class="card pad" style="margin-top:16px"><b>Noch kein Abstract</b><div class="btns">${sample && a.text ? `<button class="btn sm pri" data-act="absAI" data-id="${h(a.id)}" ${S.busy ? "disabled" : ""}>${S.busy === "abs" ? "Fasst zusammen …" : "Mit KI schreiben"}</button>` : ""}<button class="btn sm" data-act="editArticle" data-id="${h(a.id)}">Selbst schreiben</button></div></section>`}
   ${sec("Deine Notizen", a.notes.length ? String(a.notes.length) : "")}
   <section class="card pad"><textarea id="note" rows="2" placeholder="Was willst du dir merken?" aria-label="Neue Notiz"></textarea><div class="btns"><button class="btn sm pri" data-act="addNote" data-id="${h(a.id)}">Notiz speichern</button></div>
   ${a.notes.map((n) => `<div class="note"><div><p>${h(n.t)}</p><span class="mute">${day(n.at)}</span></div><button class="chip" data-act="editNote" data-id="${h(a.id)}" data-v="${h(n.id)}">Ändern</button></div>`).join("")}</section>
   ${a.tags.length ? `<div class="meta" style="margin-top:16px">${a.tags.map((t) => `<span class="pill">${h(t)}</span>`).join("")}</div>` : ""}
   ${a.text ? `<details class="card" style="margin-top:20px;padding:4px 16px"><summary>Ganzer Text</summary><p class="raw" style="padding-bottom:14px">${h(a.text)}</p></details>` : ""}
+  ${mine.has(a.id) && blocksOf(a.text).length > 1 ? `<div class="btns"><button class="btn" data-act="splitArticle" data-id="${h(a.id)}">✂️ Weiteren Eintrag aus diesem Text</button></div>` : ""}
   ${sec("Aufbewahrung")}<section class="card" style="padding:4px 16px">
     <button class="set" data-act="keepEdit" data-id="${h(a.id)}"><span><b>Papier-Original</b><span class="mute">${a.keepPaper ? "Aufbewahrt" + (a.place ? ": " + h(a.place) : "") : "Nicht aufbewahrt"}</span></span><span class="mute">Ändern</span></button>
     <div class="set"><span><b>Fotos in der App</b><span class="mute">${a.photos.length ? plural(a.photos.length, "Foto", "Fotos") : "Keine gespeichert"}</span></span>${a.photos.length ? `<button class="chip" data-act="dropPhotos" data-id="${h(a.id)}">${a.photos.length > 1 ? "Alle löschen" : "Löschen"}</button>` : ""}</div>
@@ -485,19 +498,75 @@ const readThemeForm = () => ({ ...editThemeSheet.d, name: $("#tName").value.trim
 function editSheet(a, only) { S.edit = { ...structuredClone(a), only }; drawEdit(); }
 function readEdit() {
   const e = S.edit;
-  for (const k of ["title", "source", "date", "a1", "a2", "text"]) { const el = $("#e-" + k); if (el) e[k] = el.value.trim(); }
+  for (const k of ["title", "source", "date", "a1", "a2", "text"]) { const el = $("#e-" + k); if (el) e[k] = k === "title" ? oneLine(el.value).trim() : el.value.trim(); }
   if ($("#e-tags")) e.tags = [...new Set($("#e-tags").value.split(",").map((t) => t.trim()).filter(Boolean))];
 }
 function drawEdit() {
   const e = S.edit, field = (k, t, max) => `<label for="e-${k}">${t}</label><input id="e-${k}" value="${h(e[k])}" maxlength="${max}">`;
-  const area = (k, t, rows) => `<label for="e-${k}">${t}</label><textarea id="e-${k}" rows="${rows}">${h(e[k])}</textarea>`;
+  const area = (k, t, rows) => `<label for="e-${k}">${t}</label><textarea id="e-${k}" ${rows < 5 ? "data-grow" : ""} rows="${rows}">${h(e[k])}</textarea>`;
   sheet(`${sheetHead(e.only ? "Themen ändern" : "Artikel bearbeiten")}<form data-form="article">${e.only ? `<p class="mute">Tippe alle Themen an, die zu «${h(e.title)}» passen.</p>${picker(e)}` : `
     <div class="chips wrap">${["Artikel", "Notiz"].map((k) => `<button type="button" class="chip" aria-pressed="${e.kind === k}" data-act="eKind" data-v="${k}">${k}</button>`).join("")}</div>
-    ${field("title", "Titel", 200)}<div class="two"><div>${field("source", "Quelle", 100)}</div><div>${field("date", "Erschienen", 60)}</div></div>
+    <label for="e-title">Titel</label>${titleField("e-title", e.title)}<div class="two"><div>${field("source", "Quelle", 100)}</div><div>${field("date", "Erschienen", 60)}</div></div>
     ${area("a1", "Worum es geht", 3)}${area("a2", "Was du mitnimmst", 3)}
     <label for="e-tags">Schlagworte, durch Komma getrennt</label><input id="e-tags" value="${h(e.tags.join(", "))}">${area("text", "Ganzer Text", 8)}
     <h2 style="margin-top:24px">Themen</h2><p class="mute">Mehrere sind möglich.</p>${picker(e)}`}
     <div class="save"><button class="btn pri">Speichern</button></div></form>`);
+}
+
+// ---------- Aus einem Text mehrere Einträge ----------
+function blocksOf(text) {
+  const parts = (re) => text.split(re).map((t) => t.trim()).filter(Boolean);
+  for (const list of [parts(/\n\s*\n/), parts(/\n/)]) if (list.length > 1) return list;
+  return (text.match(/[^.!?]+(?:[.!?]+|$)/g) || []).map((t) => t.trim()).filter(Boolean);
+}
+const AMOUNT = /\d\s*(?:g|kg|dl|ml|cl|l|EL|TL|Esslöffel|Teelöffel|Prisen?|Stück|Zwiebeln?|Eier|Zehen?|Bund|Min\.|Minuten|Grad|°C)(?![\p{L}])/gu;
+// Nummern der Abschnitte, die zusammen wie ein Rezept aussehen. null, wenn keines dabei ist oder alles dazugehört
+function findRecipe(blocks) {
+  const hit = blocks.map((b) => /zutaten\s*(?::|für|\()|zubereitung|für \d+ (?:personen|portionen)/i.test(b) || (b.match(AMOUNT) || []).length > 1);
+  let from = hit.indexOf(true); const to = hit.lastIndexOf(true);
+  if (from < 0) return null;
+  while (from > 1 && blocks[from - 1].length < 70 && !/[.!?]$/.test(blocks[from - 1])) from--;
+  const idx = blocks.map((_, i) => i).filter((i) => i >= from && i <= to);
+  return blocks.filter((_, i) => !idx.includes(i)).join("").length > 120 ? idx : null;
+}
+function startSplit(d) {
+  const blocks = blocksOf(d.text), recipe = findRecipe(blocks), other = blocks.map((_, i) => i).filter((i) => !recipe?.includes(i));
+  Object.assign(d, { blocks, cur: 0, step: "auszug", err: "", parts: d.from ? [recipe || []] : [other, recipe || []] });
+}
+const heading = (t) => (t.length < 100 && !/[.!?:]$/.test(t) ? t : "");
+// Titel, erster Abstract-Teil und Themen aus einem Textabschnitt, ohne KI
+function describe(blocks, fallback) {
+  const title = fallback || heading(blocks[0]), body = (heading(blocks[0]) ? blocks.slice(1) : blocks).join(" ");
+  return { title, a1: (body.match(/[^.!?]+[.!?]+/g) || [body]).slice(0, 2).join("").trim().slice(0, 700), a2: "", tags: [], emoji: "", topics: guessTheme(title + " " + body) };
+}
+function finishSplit(d) {
+  const parts = d.parts.filter((p) => p.length);
+  if (!parts.length) { d.err = "Tippe zuerst die Abschnitte an, die dazugehören."; return drawFlow(); }
+  if (parts.length < 2 && !d.from) { d.err = "Für einen zweiten Eintrag braucht es noch Abschnitte. Tippe oben auf «Eintrag 2» und wähle sie aus."; return drawFlow(); }
+  const recipe = findRecipe(d.blocks) || [];
+  const made = parts.map((p, i) => {
+    const list = [...p].sort((a, b) => a - b), isRecipe = recipe.some((n) => list.includes(n)), info = describe(list.map((n) => d.blocks[n]), i || d.from ? "" : d.title);
+    if (!info.title && isRecipe) info.title = "Rezept";
+    return { ...newDraft(!d.photos.length), ...info, suggested: info.topics.length ? topic(info) : "", kind: d.kind, source: d.source, date: d.date, text: list.map((n) => d.blocks[n]).join("\n\n"), photos: d.photos, by: d.by === "manuell" ? "manuell" : "auto", part: true, step: "text", read: sample ? "text" : "", term: d.term, keepPaper: d.keepPaper, keepPhotos: d.keepPhotos, place: d.place };
+  });
+  S.draft = { ...made[0], rest: [...made.slice(1), ...d.rest] };
+  go(S.draft); $("#flow").scrollTop = 0;
+}
+async function splitAI() {
+  const d = S.draft;
+  aborter = new AbortController();
+  d.busy = true; d.err = ""; drawFlow();
+  try {
+    const r = await sample.json(`Dieser Text ist in nummerierte Abschnitte geteilt. Welche eigenständigen Inhalte stecken darin, die man getrennt ablegen würde, zum Beispiel Wissen über eine Zutat und daneben ein Rezept? ${RULES}
+Bilde 1 bis 5 Einträge. Ein Abschnitt darf zu mehreren Einträgen gehören. Lass Werbung und Reste weg.
+Antworte nur mit einem JSON-Array: [{"blocks": [Nummern der Abschnitte]}]
+
+${d.blocks.map((b, i) => `${i}. ${b.slice(0, 1500)}`).join("\n")}`, { signal: aborter.signal });
+    const parts = (Array.isArray(r) ? r : []).slice(0, 5).map((x) => [...new Set((Array.isArray(x?.blocks) ? x.blocks : []).map(Number).filter((n) => d.blocks[n]))]).filter((p) => p.length);
+    if (parts.length > 1 || (d.from && parts.length)) { d.parts = parts; d.cur = 0; } else d.err = "Die KI sieht darin nur einen Eintrag. Du kannst selbst aufteilen.";
+  } catch (e) { if (e?.code !== "cancelled") d.err = aiError(e); }
+  d.busy = false;
+  if (S.draft === d) drawFlow();
 }
 
 // ---------- Neuer Artikel ----------
@@ -505,18 +574,19 @@ const STEPS = ["fotos", "text", "thema", "behalten", "frist"];
 const newDraft = (manual) => ({ step: manual ? "text" : "fotos", manual, photos: [], kind: manual ? "Notiz" : "Artikel", title: "", source: "", date: "", a1: "", a2: "", text: "", tags: [], emoji: "", topics: [], by: "manuell", rest: [], read: "", unsure: false, keepPaper: false, keepPhotos: !manual, place: "", term: settings.term, err: "", busy: false });
 // Ein angefangener Artikel geht nicht verloren, sondern kommt danach an die Reihe
 const fresh = (manual) => { const old = S.draft; if (!old) return newDraft(manual); const { rest } = old; return { ...newDraft(manual), rest: [{ ...old, rest: [] }, ...rest] }; };
-function openFlow(d) { S.draft = d; const f = $("#flow"); drawFlow(); if (!f.open) f.showModal(); }
+function openFlow(d) { S.draft = d; const f = $("#flow"); drawFlow(); if (!f.open) f.showModal(); grow(f); }
 let aborter;
 function readFlow() {
   const d = S.draft;
-  for (const k of ["title", "source", "date", "a1", "a2", "text", "place"]) { const el = $(`#f-${k}`); if (el) d[k] = el.value; }
+  for (const k of ["title", "source", "date", "a1", "a2", "text", "place"]) { const el = $(`#f-${k}`); if (el) d[k] = k === "title" ? oneLine(el.value) : el.value; }
 }
 function drawFlow() {
   const d = S.draft, f = $("#flow");
   if (!d) return;
-  const steps = d.manual ? STEPS.slice(1) : STEPS, i = Math.max(0, steps.indexOf(d.step));
+  const steps = d.manual || d.part ? STEPS.slice(1) : STEPS, i = Math.max(0, steps.indexOf(d.step));
   const [body, foot] = FLOW[d.step](d);
-  f.innerHTML = `<div class="in"><div class="bar">${(i > 0 || d.step === "aufteilen") && !d.busy ? `<button class="ico" data-act="fBack" aria-label="Zurück">${svg("back")}</button>` : ""}<div class="prog" role="progressbar" aria-label="Fortschritt" aria-valuemin="1" aria-valuemax="${steps.length}" aria-valuenow="${i + 1}"><i style="width:${((i + 1) / steps.length) * 100}%"></i></div><button class="ico" data-act="fClose" aria-label="Schliessen">${svg("close")}</button></div><div class="body">${d.rest.length ? `<p style="margin-bottom:12px"><span class="pill">Danach noch ${plural(d.rest.length, "Artikel", "Artikel")}</span></p>` : ""}${body}${d.err ? `<p class="err" role="alert">${h(d.err)}</p>` : ""}</div><div class="foot">${foot}</div></div>`;
+  f.innerHTML = `<div class="in"><div class="bar">${(i > 0 || ["aufteilen", "auszug"].includes(d.step)) && !(d.step === "auszug" && d.from) && !d.busy ? `<button class="ico" data-act="fBack" aria-label="Zurück">${svg("back")}</button>` : ""}<div class="prog" role="progressbar" aria-label="Fortschritt" aria-valuemin="1" aria-valuemax="${steps.length}" aria-valuenow="${i + 1}"><i style="width:${((i + 1) / steps.length) * 100}%"></i></div><button class="ico" data-act="fClose" aria-label="Schliessen">${svg("close")}</button></div><div class="body">${d.rest.length ? `<p style="margin-bottom:12px"><span class="pill">Danach noch ${plural(d.rest.length, "Artikel", "Artikel")}</span></p>` : ""}${body}${d.err ? `<p class="err" role="alert">${h(d.err)}</p>` : ""}</div><div class="foot">${foot}</div></div>`;
+  grow(f);
 }
 const next = (label = "Weiter", dis = false) => `<button class="btn pri" data-act="fNext" ${dis ? "disabled" : ""}>${label}</button>`;
 const FLOW = {
@@ -532,15 +602,21 @@ const FLOW = {
       <div class="shots">${d.photos.map((p, i) => `<button class="shot" data-act="${many ? "fGroup" : "fSplit"}" data-v="${many ? i : "one"}" aria-label="Foto ${i + 1}${many ? ", Artikel " + d.groups[i] : ""}"><img src="${p.url}" alt="">${many ? `<span class="nr">Artikel ${d.groups[i]}</span>` : ""}</button>`).join("")}</div>`,
       next(many ? `Weiter mit ${plural(n, "Artikel", "Artikeln")}` : "Weiter")];
   },
+  auszug: (d) => [`<h1>${d.from ? "Was soll ein eigener Eintrag werden?" : "Was steckt alles drin?"} ✂️</h1><p class="mute" style="margin-top:6px">Tippe die Abschnitte an, die zum gewählten Eintrag gehören. ${d.from ? "Der bisherige Artikel bleibt unverändert." : "Ein Abschnitt darf auch zu mehreren gehören."}</p>
+    ${sample ? `<div class="btns"><button class="btn sm" data-act="splitAI" ${d.busy ? "disabled" : ""}>${d.busy ? "Teilt auf …" : "Von KI aufteilen lassen"}</button></div>` : ""}
+    <div class="chips wrap stay-top">${d.parts.map((p, i) => chip(`Eintrag ${i + 1} (${p.length})`, d.cur === i, "xPart", i)).join("")}${d.parts.length < 5 ? '<button class="chip" data-act="xAdd">+ Eintrag</button>' : ""}</div>
+    <div class="blocks">${d.blocks.map((b, i) => { const on = d.parts.flatMap((p, n) => (p.includes(i) ? [n + 1] : [])); return `<button class="block" aria-pressed="${d.parts[d.cur].includes(i)}" data-act="xBlock" data-v="${i}"><span>${h(b)}</span>${on.length ? `<small>Eintrag ${on.join(" und ")}</small>` : "<small>Nicht zugeteilt</small>"}</button>`; }).join("")}</div>`,
+    ((n) => next(n > 1 ? `Weiter mit ${n} Einträgen` : "Weiter", d.busy))(d.parts.filter((p) => p.length).length)],
   text: (d) => d.busy
     ? [`<h1>Ich fasse zusammen ✍️</h1><div class="scan">📝<i></i></div>`, `<button class="btn" data-act="fStop">Abbrechen</button>`]
     : [`<h1>${d.by !== "manuell" ? "Stimmt das so? ✅" : "Was steht drin? ✍️"}</h1>
       ${d.photos.length ? `<div class="mini">${d.photos.map((p) => `<img src="${p.url}" alt="">`).join("")}</div>` : ""}
       ${d.by !== "manuell" && d.unsure ? '<p class="err">Auf diesem Foto war die Schrift schwer zu lesen. Prüfe den Text oder verwirf ihn und mach das Foto nochmals näher und mit mehr Licht.</p>' : ""}<div class="chips wrap" style="margin-top:10px">${["Artikel", "Notiz"].map((k) => chip(k, d.kind === k, "fKind", k)).join("")}</div>
-      <label for="f-title">Titel</label><input id="f-title" value="${h(d.title)}" maxlength="200"><div class="two"><div><label for="f-source">Quelle</label><input id="f-source" value="${h(d.source)}" maxlength="100" placeholder="Zeitung, Heft"></div><div><label for="f-date">Erschienen</label><input id="f-date" value="${h(d.date)}" maxlength="60"></div></div>
+      <label for="f-title">Titel</label>${titleField("f-title", d.title)}<div class="two"><div><label for="f-source">Quelle</label><input id="f-source" value="${h(d.source)}" maxlength="100" placeholder="Zeitung, Heft"></div><div><label for="f-date">Erschienen</label><input id="f-date" value="${h(d.date)}" maxlength="60"></div></div>
       <label for="f-text">${d.by !== "manuell" && d.photos.length ? "Erkannter Text" : "Text"}</label><textarea id="f-text" rows="7" maxlength="60000">${h(d.text)}</textarea>${d.by !== "manuell" && d.photos.length && d.text ? '<div class="btns" style="margin-bottom:4px"><button class="btn sm" data-act="fClear">Erkannten Text verwerfen</button></div>' : ""}
+      ${!d.part && blocksOf(d.text).length > 1 ? (findRecipe(blocksOf(d.text)) ? `<div class="card pad alert" style="margin-top:12px"><b>Hier steckt auch ein Rezept drin 📖</b><p>Du kannst es als eigenen Eintrag ablegen, mit eigenen Themen.</p><div class="btns"><button class="btn sm pri" data-act="fSplitText">In Einträge aufteilen</button></div></div>` : `<div class="btns" style="margin-bottom:4px"><button class="btn sm" data-act="fSplitText">✂️ In mehrere Einträge aufteilen</button></div>`) : ""}
       ${sample ? `<div class="btns" style="margin-bottom:4px"><button class="btn sm" data-act="fSum">Mit KI zusammenfassen und zuordnen</button></div>` : ""}
-      <label for="f-a1">Abstract 1: Worum es geht</label><textarea id="f-a1" rows="3" maxlength="700">${h(d.a1)}</textarea><label for="f-a2">Abstract 2: Was du mitnimmst</label><textarea id="f-a2" rows="3" maxlength="700">${h(d.a2)}</textarea>`, next()],
+      <label for="f-a1">Abstract 1: Worum es geht</label><textarea id="f-a1" data-grow rows="3" maxlength="700">${h(d.a1)}</textarea><label for="f-a2">Abstract 2: Was du mitnimmst</label><textarea id="f-a2" data-grow rows="3" maxlength="700">${h(d.a2)}</textarea>`, next()],
   thema: (d) => {
     return [`<h1>Wohin gehört das? 🗂️</h1><p class="mute" style="margin-top:6px">${d.suggested ? `Vorschlag${d.by === "auto" ? " aus dem Text" : " der KI"}: ${h(d.suggested)}. ` : ""}Tippe alle Themen an, die passen.</p>
       ${sample && (!d.suggested || d.by === "auto") && (d.text || d.title) ? `<div class="btns"><button class="btn sm" data-act="fSuggest" ${d.busy ? "disabled" : ""}>${d.busy ? "Überlegt …" : "Von KI zuordnen lassen"}</button></div>` : ""}${picker(d)}`,
@@ -613,6 +689,7 @@ async function runOcr() {
 }
 // Nach den Fotos: Text erkennen oder direkt weiter
 function go(d) {
+  if (d.part) { d.step = "text"; return d.read && sample ? runAI("text", { text: d.title + "\n\n" + d.text }) : drawFlow(); }
   if (d.photos.length && d.read) return canImages ? runAI("text", { photos: d.photos }) : runOcr();
   d.step = d.photos.length || d.manual ? "text" : "fotos"; drawFlow();
 }
@@ -630,7 +707,7 @@ async function saveDraft() {
     S.draft = following ? { ...following, rest, term: d.term, keepPaper: d.keepPaper, keepPhotos: d.keepPhotos, place: d.place } : null;
     S.cleaned = false; S.tab = "heute"; S.filter = "alle"; S.open = null;
     saveSettings({ welcomed: true, themes });
-    if (S.draft) { drawFlow(); $("#flow").scrollTop = 0; toast(`«${d.title.trim()}» ist abgelegt. Jetzt kommt der nächste Artikel.`); return go(S.draft); }
+    if (S.draft) { drawFlow(); $("#flow").scrollTop = 0; toast("Abgelegt. Jetzt kommt der nächste Eintrag."); return go(S.draft); }
     $("#flow").close(); scrollTo(0, 0);
     sheet(`<div class="party">${confetti()}<big>🎉</big><h2>Abgelegt!</h2><p>${h(topic({ topics }))}</p><p class="mute">${d.term ? "Ich frage am " + day(now + d.term * DAY) + " nach." : "Bleibt, bis du ihn löschst."}</p></div><div class="btns"><button class="btn pri" data-act="add">Nächster Artikel</button><button class="btn" data-act="closeSheet">Fertig</button></div>`);
   } catch (e) { d.busy = false; d.err = e?.code === "quota_exceeded" ? "Der Speicher ist voll. Lösche zuerst ein paar Artikel." : "Das Speichern hat nicht geklappt. Deine Eingaben sind noch da, versuch es nochmals."; drawFlow(); }
@@ -662,7 +739,7 @@ const ACT = {
   closeSheet,
   // Flow
   fClose: () => { const d = S.draft; readFlow(); aborter?.abort(); $("#flow").close(); if (d && !d.photos.length && !d.title && !d.text) S.draft = d.rest.length ? { ...d.rest[0], rest: d.rest.slice(1) } : null; render(); if (S.draft) toast("Dein Entwurf bleibt offen, solange die App offen ist."); },
-  fBack: () => { readFlow(); const d = S.draft; d.err = ""; d.step = d.step === "aufteilen" ? "fotos" : STEPS[STEPS.indexOf(d.step) - 1]; drawFlow(); },
+  fBack: () => { readFlow(); const d = S.draft; d.err = ""; d.step = d.step === "aufteilen" ? "fotos" : d.step === "auszug" ? "text" : STEPS[STEPS.indexOf(d.step) - 1]; drawFlow(); },
   fDrop: (b) => { const d = S.draft; URL.revokeObjectURL(d.photos.splice(+b.dataset.v, 1)[0].url); d.uploaded = null; drawFlow(); },
   fWant: (b) => {
     const d = S.draft; d.read = b.dataset.v; d.err = "";
@@ -672,6 +749,17 @@ const ACT = {
   },
   fSplit: (b) => { S.draft.split = b.dataset.v; S.draft.err = ""; drawFlow(); },
   fGroup: (b) => { const d = S.draft, i = +b.dataset.v; d.groups[i] = (d.groups[i] % d.photos.length) + 1; drawFlow(); },
+  fSplitText: () => { readFlow(); startSplit(S.draft); drawFlow(); $("#flow").scrollTop = 0; },
+  splitAI,
+  xPart: (b) => { S.draft.cur = +b.dataset.v; drawFlow(); },
+  xAdd: () => { const d = S.draft; d.parts.push([]); d.cur = d.parts.length - 1; drawFlow(); },
+  xBlock: (b) => { const d = S.draft, i = +b.dataset.v, p = d.parts[d.cur]; d.parts[d.cur] = p.includes(i) ? p.filter((n) => n !== i) : [...p, i]; d.err = ""; drawFlow(); },
+  splitArticle: async (b) => {
+    const a = get(b.dataset.id), photos = [];
+    for (const id of a.photos) try { const blob = await (await fetch(photoUrl(id))).blob(); photos.push({ blob, url: URL.createObjectURL(blob) }); } catch { /* dann ohne dieses Foto */ }
+    const d = { ...fresh(!photos.length), photos, from: a.id, text: a.text, title: a.title, kind: a.kind, source: a.source, date: a.date, by: a.by, keepPhotos: !!photos.length };
+    startSplit(d); openFlow(d);
+  },
   fClear: () => { const d = S.draft; readFlow(); Object.assign(d, { text: "", title: "", a1: "", a2: "", by: "manuell", unsure: false, topics: [], suggested: "" }); drawFlow(); },
   fStop: () => aborter?.abort(),
   fSum: () => { readFlow(); const d = S.draft; if (!d.text.trim()) { d.err = "Gib zuerst den Text ein."; return drawFlow(); } runAI("text", { text: (d.title ? d.title + "\n\n" : "") + d.text }); },
@@ -688,6 +776,7 @@ const ACT = {
   fTerm: (b) => { S.draft.term = +b.dataset.v; drawFlow(); },
   fNext: () => {
     readFlow(); const d = S.draft; d.err = "";
+    if (d.step === "auszug") return finishSplit(d);
     if (d.step === "aufteilen") {
       const groups = d.split === "many" ? [...new Set(d.groups)].sort((a, b) => a - b).map((n) => d.photos.filter((_, i) => d.groups[i] === n)) : [d.photos];
       if (groups.some((g) => g.length > perArticle())) { d.err = `Pro Artikel sind ${perArticle()} Fotos möglich. Teile sie auf oder entferne welche.`; return drawFlow(); }
@@ -773,9 +862,10 @@ const FORM = {
   paper: (f) => { change(get(f.dataset.id), { keepPaper: true, place: $("#ePlace").value.trim() }); closeSheet(); },
 };
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (b && !b.disabled) { render.force = true; try { ACT[b.dataset.act]?.(b); } finally { render.force = false; } } });
-document.addEventListener("keydown", (e) => { if (e.key === "Enter" && /^tp-/.test(e.target.id)) { e.preventDefault(); ACT.tpNew(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("[data-line]")) { e.preventDefault(); e.target.blur(); } if (e.key === "Enter" && /^tp-/.test(e.target.id)) { e.preventDefault(); ACT.tpNew(); } });
 document.addEventListener("submit", (e) => { e.preventDefault(); FORM[e.target.dataset.form]?.(e.target); });
 document.addEventListener("input", (e) => {
+  if (e.target.matches("textarea[data-grow]")) grow(e.target.parentNode);
   if (e.target.id === "q") { S.q = e.target.value; $("#hits").innerHTML = S.q.trim() ? results() : themeGrid(); }
   if (e.target.id === "f-days") { const n = +e.target.value; if (n >= 1 && n <= 3650) { S.draft.term = Math.round(n); e.target.closest(".tiles").querySelectorAll("button.opt").forEach((b) => b.setAttribute("aria-pressed", "false")); e.target.closest(".opt").style.borderColor = "var(--ink)"; } }
 });

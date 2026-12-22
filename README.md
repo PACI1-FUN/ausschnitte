@@ -9,6 +9,7 @@ Web-App, um Zeitungsartikel und Notizen zu fotografieren, nach Themen zu ordnen 
 
 - **Aufnehmen:** Fotos (bis 6 pro Artikel) oder Text, Texterkennung freiwillig. Bei mehreren Fotos fragt die App, ob es ein Artikel ist oder mehrere sind
 - **Ordnen:** mehrere Themen und Unterthemen pro Artikel, von Hand oder als Vorschlag
+- **Aufteilen:** aus einem Text mehrere Einträge machen, zum Beispiel Warenkunde und Rezept. Rezepte erkennt die App selbst
 - **Abstract in zwei Teilen:** «Worum es geht» und «Was du mitnimmst»
 - **Behalten:** Papier-Original, Bild(er), beides oder nur Text
 - **Muster:** Schwerpunkte, wiederkehrende Schlagworte, Ungelesenes
