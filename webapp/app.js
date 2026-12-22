@@ -7,7 +7,6 @@ const day = (ms) => new Date(ms).toLocaleDateString("de-CH", { day: "numeric", m
 const midnight = (ms) => new Date(ms).setHours(0, 0, 0, 0);
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const str = (v, max = 400) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l5 5 9-11"/></svg>';
 const ICON = {
   heute: '<path d="M5 4h11v16H7a2 2 0 0 1-2-2zM16 9h3v9a2 2 0 0 1-4 0M8 8h5M8 12h5M8 16h3"/>',
   themen: '<path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>',
@@ -228,13 +227,13 @@ const face = (a) => (a.photos?.length ? `<img src="${h(photoUrl(a.photos[0]))}" 
 const abstract = (a) => a.a1 || a.a2
   ? `<div class="abs">${a.a1 ? `<div><b>Worum es geht</b><p>${h(a.a1)}</p></div>` : ""}${a.a2 ? `<div><b>Was du mitnimmst</b><p>${h(a.a2)}</p></div>` : ""}</div>`
   : `<div class="abs"><p class="mute">Noch kein Abstract. Tippe, um ihn zu ergänzen.</p></div>`;
+const askButton = (a) => (isDue(a) ? `<button class="btn sm ask" data-act="ask" data-id="${h(a.id)}" aria-label="Entscheiden: ${h(a.title)}">Entscheiden</button>` : "");
 function card(a) {
   const due = isDue(a);
-  const status = due ? "Behalten oder löschen?" : [topic(a), a.source].filter(Boolean).join(" · ");
-  return `<article class="card ${due ? "due" : a.read ? "read" : ""}">
+  const status = due ? "Frist vorbei" : [topic(a), a.source].filter(Boolean).join(" · ");
+  return `<article class="card ${due ? "due" : ""}">
     <div class="row"><span class="tile">${face(a)}</span>
-      <button class="open" data-act="open" data-id="${h(a.id)}"><span class="ti">${h(a.title)}</span><span class="st">${h(status)}</span></button>
-      <button class="chk" data-act="${due ? "ask" : "read"}" data-id="${h(a.id)}" ${due ? "" : `aria-pressed="${!!a.read}"`} aria-label="${due ? "Entscheiden: " : "Gelesen: "}${h(a.title)}">${CHECK}</button></div>
+      <button class="open" data-act="open" data-id="${h(a.id)}"><span class="ti">${h(a.title)}</span><span class="st">${h(status)}</span></button>${askButton(a)}</div>
     <button class="open" data-act="open" data-id="${h(a.id)}" tabindex="-1" aria-label="Öffnen: ${h(a.title)}">${abstract(a)}</button></article>`;
 }
 const list = (items) => `<div class="grid" id="list">${items.slice(0, S.limit).map(card).join("")}</div>${items.length > S.limit ? `<div class="btns"><button class="btn" data-act="more">Weitere ${items.length - S.limit} zeigen</button></div>` : ""}`;
@@ -430,7 +429,7 @@ function allBundles(items) {
 const isRecipe = (a) => topicsOf(a).some((x) => /rezept/i.test(label(x))) || /zutaten\s*(?::|für|\()|zubereitung/i.test(a.text);
 
 // ---------- Themenseite: kompakte Liste, Suche, Anheften, Bündel ----------
-const line = (a, info) => `<div class="line ${isDue(a) ? "due" : a.read ? "read" : ""}"><button class="open" data-act="open" data-id="${h(a.id)}"><span class="tile">${face(a)}</span><span><span class="ti">${h(a.title)}</span><span class="st">${h(isDue(a) ? "Behalten oder löschen?" : info ?? [a.source, day(a.created)].filter(Boolean).join(" · "))}</span></span></button><button class="chk" data-act="${isDue(a) ? "ask" : "read"}" data-id="${h(a.id)}" ${isDue(a) ? "" : `aria-pressed="${!!a.read}"`} aria-label="${isDue(a) ? "Entscheiden: " : "Gelesen: "}${h(a.title)}">${CHECK}</button></div>`;
+const line = (a, info) => `<div class="line ${isDue(a) ? "due" : ""}"><button class="open" data-act="open" data-id="${h(a.id)}"><span class="tile">${face(a)}</span><span><span class="ti">${h(a.title)}</span><span class="st">${h(isDue(a) ? "Frist vorbei" : info ?? [a.source, day(a.created)].filter(Boolean).join(" · "))}</span></span></button>${askButton(a)}</div>`;
 const lines = (items, info) => `<div class="card lines">${items.map((a) => line(a, info?.(a))).join("")}</div>`;
 const withAbstracts = (n) => settings.abstracts ?? n <= 12;
 const yearOf = (a) => a.date.match(/(?:19|20)\d\d/)?.[0] || String(new Date(a.created).getFullYear());
@@ -438,15 +437,15 @@ const finds = (items, q) => { const w = q.trim().toLowerCase().split(/\s+/); ret
 // Liste nach Wahl: mit Abstract oder kompakt, allenfalls nach Quelle oder Jahr gegliedert
 function sorted(items) {
   const cards = withAbstracts(items.length), show = (l) => (cards ? `<div class="grid">${l.map(card).join("")}</div>` : lines(l));
-  const pool = S.sort === "neu" ? items : S.sort === "offen" ? items.filter((a) => !a.read) : null;
+  const pool = S.sort === "neu" ? items : null;
   const more = (n) => (n > S.limit ? `<div class="btns"><button class="btn" data-act="more">Weitere ${n - S.limit} zeigen</button></div>` : "");
-  if (pool) return pool.length ? `<div id="list">${show(pool.slice(0, S.limit))}</div>${more(pool.length)}` : '<div class="empty"><big>✅</big><p>Hier ist alles gelesen.</p></div>';
+  if (pool) return `<div id="list">${show(pool.slice(0, S.limit))}</div>${more(pool.length)}`;
   const of = S.sort === "jahr" ? yearOf : (a) => a.source || "Ohne Quelle", groups = new Map();
   items.forEach((a) => groups.set(of(a), [...(groups.get(of(a)) || []), a]));
   const order = [...groups].sort((a, b) => (S.sort === "jahr" ? b[0].localeCompare(a[0]) : (a[0] === "Ohne Quelle") - (b[0] === "Ohne Quelle") || b[1].length - a[1].length));
   return `<div id="list">${order.map(([name, l], i) => `<details class="group" ${i ? "" : "open"}><summary><span>${h(name)} <span class="pill">${l.length}</span></span></summary>${show(l)}</details>`).join("")}</div>`;
 }
-const sortBar = (items) => `<div class="chips">${[["neu", "Neueste"], ["offen", `Ungelesen ${items.filter((a) => !a.read).length}`], ["quelle", "Quelle"], ["jahr", "Jahr"]].map(([k, t]) => chip(t, S.sort === k, "sort", k)).join("")}${chip("Mit Abstract", withAbstracts(items.length), "abstracts", withAbstracts(items.length) ? "" : "1")}</div>`;
+const sortBar = (items) => `<div class="chips">${[["neu", "Neueste"], ["quelle", "Quelle"], ["jahr", "Jahr"]].map(([k, t]) => chip(t, S.sort === k, "sort", k)).join("")}${chip("Mit Abstract", withAbstracts(items.length), "abstracts", withAbstracts(items.length) ? "" : "1")}</div>`;
 function bundleTiles(items) {
   const here = new Set(items), hit = allBundles(all()).filter((b) => b.l.filter((a) => here.has(a)).length > 1), list = hit.filter((b) => !b.hidden), gone = hit.length - list.length;
   if (!hit.length) return "";
@@ -493,8 +492,6 @@ function findPatterns(items) {
   groups.map((g) => ({ g, a: g.l.filter((a) => now - a.created < 30 * DAY), b: g.l.filter((a) => now - a.created >= 30 * DAY && now - a.created < 60 * DAY) }))
     .filter((x) => x.a.length >= 2 && x.a.length >= 2 * Math.max(1, x.b.length)).sort((x, y) => y.a.length - x.a.length).slice(0, 1)
     .forEach((x) => out.push({ e: "🌱", t: `${x.g.t.name} nimmt zu`, d: `${x.a.length} neue Artikel in den letzten 30 Tagen, in den 30 Tagen davor waren es ${x.b.length}.`, ids: ids(x.a) }));
-  const lazy = groups.map((g) => ({ g, u: g.l.filter((a) => !a.read) })).filter((x) => x.g.l.length >= 3 && x.u.length / x.g.l.length >= 0.7).sort((a, b) => b.u.length - a.u.length)[0];
-  if (lazy) out.push({ e: "⏳", t: `Bei ${lazy.g.t.name} sammelst du mehr, als du liest`, d: `${lazy.u.length} von ${lazy.g.l.length} Artikeln sind noch ungelesen.`, ids: ids(lazy.u) });
   const pairs = groups.flatMap((g, i) => groups.slice(i + 1).map((o) => ({ g, o, l: g.l.filter((a) => inTheme(a, o.t.id)) }))).sort((a, b) => b.l.length - a.l.length)[0];
   if (pairs?.l.length >= 2) out.push({ e: "🔗", t: `${pairs.g.t.name} und ${pairs.o.t.name} gehören bei dir zusammen`, d: `${pairs.l.length} Artikel sind beiden Themen zugeordnet.`, ids: ids(pairs.l) });
   const src = new Map();
@@ -574,7 +571,7 @@ const viewDetail = (a) => `<div class="detail"><div class="bar stay"><button cla
   ${a.photos.length ? `<div class="photos">${a.photos.map((p, i) => `<div><button data-act="zoom" data-id="${h(a.id)}" data-v="${h(p)}" aria-label="Foto ${i + 1} vergrössern"><img src="${h(photoUrl(p))}" alt="Foto ${i + 1} von ${h(a.title)}"></button><button class="x" data-act="dropPhoto" data-id="${h(a.id)}" data-v="${h(p)}" aria-label="Foto ${i + 1} löschen">✕</button></div>`).join("")}</div>` : ""}
   <h1>${a.photos.length ? "" : h(a.emoji || "📰") + " "}${h(a.title)}</h1><p class="mute" style="margin-top:6px">${h([a.kind, a.source, a.date].filter(Boolean).join(" · "))} · Abgelegt am ${day(a.created)}</p>
   <div class="meta">${topicsOf(a).map((x) => `<button class="chip" data-act="goTheme" data-v="${h(x.theme)}">${h(x.t.emoji + " " + label(x))}</button>`).join("") || '<span class="pill">Ohne Thema</span>'}</div>
-  <div class="pair"><button class="btn sm" data-act="pickTheme" data-id="${h(a.id)}">🗂️ Themen ändern</button><button class="btn sm" data-act="readHere" data-v="${h(a.id)}" aria-pressed="${!!a.read}">${a.read ? "✓ Gelesen" : "Als gelesen"}</button><button class="btn sm" data-act="pin" data-id="${h(a.id)}" aria-pressed="${!!a.pinned}">${a.pinned ? "📌 Lösen" : "📌 Anheften"}</button></div>
+  <div class="pair"><button class="btn sm" data-act="pickTheme" data-id="${h(a.id)}">🗂️ Themen ändern</button><button class="btn sm" data-act="pin" data-id="${h(a.id)}" aria-pressed="${!!a.pinned}">${a.pinned ? "📌 Lösen" : "📌 Anheften"}</button></div>
   ${a.a1 || a.a2 ? abstract(a) : `<section class="card pad" style="margin-top:16px"><b>Noch kein Abstract</b><div class="btns">${sample && a.text ? `<button class="btn sm pri" data-act="absAI" data-id="${h(a.id)}" ${S.busy ? "disabled" : ""}>${S.busy === "abs" ? "Fasst zusammen …" : "Mit KI schreiben"}</button>` : ""}<button class="btn sm" data-act="editArticle" data-id="${h(a.id)}">Selbst schreiben</button></div></section>`}
   ${sec("Deine Notizen", a.notes.length ? String(a.notes.length) : "")}
   <section class="card pad"><textarea id="note" rows="2" placeholder="Was willst du dir merken?" aria-label="Neue Notiz"></textarea><div class="btns"><button class="btn sm pri" data-act="addNote" data-id="${h(a.id)}">Notiz speichern</button></div>
@@ -591,7 +588,7 @@ const viewDetail = (a) => `<div class="detail"><div class="bar stay"><button cla
 
 function askSheet(a) {
   const due = isDue(a);
-  sheet(`${sheetHead(due ? "Noch behalten?" : "Wann wieder fragen?")}<p><b>${h(a.title)}</b></p><p class="mute">Abgelegt am ${day(a.created)}${a.read ? ", gelesen" : ", noch ungelesen"}${a.keepPaper ? `. Das Papier liegt noch bei dir${a.place ? " (" + h(a.place) + ")" : ""}` : ""}.</p>
+  sheet(`${sheetHead(due ? "Noch behalten?" : "Wann wieder fragen?")}<p><b>${h(a.title)}</b></p><p class="mute">Abgelegt am ${day(a.created)}${a.keepPaper ? `. Das Papier liegt noch bei dir${a.place ? " (" + h(a.place) + ")" : ""}` : ""}.</p>
   <label>${due ? "Behalten und wieder fragen in" : "Fragen in"}</label><div class="chips wrap">${TERMS.map(([d, t]) => `<button class="chip" data-act="keep" data-id="${h(a.id)}" data-v="${d}">${t}</button>`).join("")}</div>
   <form class="two" data-form="keepOwn" data-id="${h(a.id)}" style="align-items:end"><div><label for="ownDays">Eigene Frist in Tagen</label><input id="ownDays" type="number" min="1" max="3650" inputmode="numeric" required></div><button class="btn sm" style="height:48px">Übernehmen</button></form>
   <div class="btns">${due ? `<button class="btn pri" data-act="keep" data-id="${h(a.id)}" data-v="${a.every || 90}">Behalten (${a.every || 90} Tage)</button>` : ""}<button class="btn del" data-act="${due ? "delete" : "askDelete"}" data-id="${h(a.id)}">Löschen</button></div>`);
@@ -833,7 +830,7 @@ async function saveDraft() {
     if (d.keepPhotos && assets) for (let i = photos.length; i < d.photos.length; i++) photos.push((await assets.upload(d.photos[i].blob)).id);
     const { topics, themes } = settle(d.topics);
     const now = Date.now(), id = d.id || (d.id = uid());
-    await putArticle({ type: "article", kind: d.kind, title: d.title.trim(), source: d.source.trim(), date: d.date.trim(), a1: d.a1.trim(), a2: d.a2.trim(), text: d.text, tags: d.tags, emoji: d.emoji, topics, by: d.by, notes: [], photos: d.keepPhotos ? photos : [], keepPaper: d.keepPaper, place: d.keepPaper ? d.place.trim() : "", created: now, every: d.term, reviewAt: d.term ? midnight(now + d.term * DAY) : null, read: false, id });
+    await putArticle({ type: "article", kind: d.kind, title: d.title.trim(), source: d.source.trim(), date: d.date.trim(), a1: d.a1.trim(), a2: d.a2.trim(), text: d.text, tags: d.tags, emoji: d.emoji, topics, by: d.by, notes: [], photos: d.keepPhotos ? photos : [], keepPaper: d.keepPaper, place: d.keepPaper ? d.place.trim() : "", created: now, every: d.term, reviewAt: d.term ? midnight(now + d.term * DAY) : null, id });
     const [following, ...rest] = d.rest;
     S.draft = following ? { ...following, rest, term: d.term, keepPaper: d.keepPaper, keepPhotos: d.keepPhotos, place: d.place } : null;
     S.cleaned = false; S.tab = "heute"; S.open = null;
@@ -852,8 +849,6 @@ const ACT = {
   back: () => { S.open = null; render(); scrollTo(0, S.back || 0); },
   more: () => { S.limit += 40; render(); },
   dueList: () => { const due = all().filter(isDue); sheet(sheetHead("Behalten oder löschen?") + lines(due)); },
-  read: (b) => { const a = get(b.dataset.id); change(a, { read: !a.read }); },
-  readHere: (b) => { const a = get(b.dataset.v); change(a, { read: !a.read }); },
   hideEx: () => saveSettings({ hideExamples: true }), showEx: () => saveSettings({ hideExamples: false }),
   demo: () => saveSettings({ welcomed: true }),
   start: () => { if (db && !loaded) return toast("Deine Daten werden noch geladen. Gleich geht es."); openFlow(newDraft(false)); },
@@ -1023,7 +1018,7 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", (e) => { if (e.target.id === "name") saveSettings({ name: e.target.value.trim() }); });
 $("#cam").addEventListener("change", (e) => addFiles(e.target));
 $("#pick").addEventListener("change", (e) => addFiles(e.target));
-addEventListener("claude:export", (e) => { if ($("#list")) e.detail.setRows("#list", all().map((a) => ({ Titel: a.title, Thema: topic(a), Quelle: a.source, "Worum es geht": a.a1, "Was du mitnimmst": a.a2, Notizen: a.notes.map((n) => n.t).join(" / "), Gelesen: a.read ? "Ja" : "Nein", Löschfrage: a.reviewAt ? day(a.reviewAt) : "" }))); });
+addEventListener("claude:export", (e) => { if ($("#list")) e.detail.setRows("#list", all().map((a) => ({ Titel: a.title, Thema: topic(a), Quelle: a.source, "Worum es geht": a.a1, "Was du mitnimmst": a.a2, Notizen: a.notes.map((n) => n.t).join(" / "), Löschfrage: a.reviewAt ? day(a.reviewAt) : "" }))); });
 
 // ---------- Start ----------
 function ringArcs() {

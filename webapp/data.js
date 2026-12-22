@@ -15,31 +15,31 @@ const EMOJIS = ["📰", "💼", "🍳", "🧑‍🍳", "📖", "🫀", "🧳", "
 
 const EXAMPLES = (() => {
   const n = Date.now();
-  const x = (id, emoji, title, source, theme, sub, age, due, read, a1, a2, tags, notes = [], more = []) => ({
+  const x = (id, emoji, title, source, theme, sub, age, due, a1, a2, tags, notes = [], more = []) => ({
     id: "bsp" + id, type: "article", kind: source === "Notizzettel" ? "Notiz" : "Artikel", emoji, title, source, topics: [[theme, sub], ...more].map(([t, s]) => ({ theme: t, subs: s ? [s] : [] })), a1, a2, tags,
     text: a1 + "\n\n" + a2, notes: notes.map((t, i) => ({ id: "n" + i, t, at: n - (age - 1) * DAY })), photos: [], keepPaper: id % 2 === 0, place: id % 2 ? "" : "Ordner Küche",
-    created: n - age * DAY, every: 90, reviewAt: n + due * DAY, read,
+    created: n - age * DAY, every: 90, reviewAt: n + due * DAY,
   });
   return [
-    x(1, "🥣", "Frühstück, das bis zum Mittag hält", "Wochenendbeilage", "essen", "Frühstück", 92, -2, false,
+    x(1, "🥣", "Frühstück, das bis zum Mittag hält", "Wochenendbeilage", "essen", "Frühstück", 92, -2,
       "Haferflocken, Nüsse und Joghurt sättigen länger als Weissbrot mit Konfitüre, weil sie mehr Eiweiss und Ballaststoffe liefern.",
       "Am Vorabend 50 g Haferflocken einweichen und am Morgen nur noch Früchte dazugeben.", ["Vorrat", "Eiweiss", "Alltag"], ["Mit Birne statt Apfel probieren."], [["gesundheit", "Ernährung"]]),
-    x(2, "🍋", "Zitronentarte ohne Blindbacken", "Kochmagazin", "essen", "Desserts", 91, -1, false,
+    x(2, "🍋", "Zitronentarte ohne Blindbacken", "Kochmagazin", "essen", "Desserts", 91, -1,
       "Der Boden wird gefroren gebacken und bleibt so auch ohne Hülsenfrüchte in Form.",
       "Form nach dem Auslegen 30 Min. ins Gefrierfach stellen, dann direkt in den heissen Ofen.", ["Backen", "Vorrat"], [], [["rezepte", "Desserts"]]),
-    x(3, "📈", "Warum kleine Teams schneller entscheiden", "Wirtschaftsteil", "geschaeft", "Team", 12, 78, false,
+    x(3, "📈", "Warum kleine Teams schneller entscheiden", "Wirtschaftsteil", "geschaeft", "Team", 12, 78,
       "Der Beitrag zeigt, dass Entscheide weniger an Wissen scheitern als an der Zahl der Beteiligten.",
       "Pro Entscheid eine verantwortliche Person benennen und höchstens fünf Leute einladen.", ["Alltag", "Führung"], ["Für die Sitzung im Januar mitnehmen."]),
-    x(4, "😴", "Schlaf: Der Abend beginnt am Nachmittag", "Tageszeitung", "gesundheit", "Schlaf", 9, 81, true,
+    x(4, "😴", "Schlaf: Der Abend beginnt am Nachmittag", "Tageszeitung", "gesundheit", "Schlaf", 9, 81,
       "Koffein wirkt je nach Mensch noch viele Stunden nach und verschiebt das Einschlafen.",
       "Letzten Kaffee auf den frühen Nachmittag legen und zwei Wochen beobachten.", ["Alltag", "Routine"]),
-    x(5, "🍹", "Holunder-Spritz ohne Alkohol", "Notizzettel", "essen", "Drinks", 6, 84, false,
+    x(5, "🍹", "Holunder-Spritz ohne Alkohol", "Notizzettel", "essen", "Drinks", 6, 84,
       "Rezept von einem Zettel: Holunderblütensirup, Limette, Minze und viel Eis.",
       "2 cl Sirup, Saft einer halben Limette, mit 2 dl Mineralwasser auffüllen.", ["Sommer", "Vorrat"], [], [["rezepte", "Drinks"]]),
-    x(6, "🚆", "Drei Winterwanderungen direkt ab Bahnhof", "Reisebeilage", "reisen", "Schweiz", 4, 86, false,
+    x(6, "🚆", "Drei Winterwanderungen direkt ab Bahnhof", "Reisebeilage", "reisen", "Schweiz", 4, 86,
       "Vorgestellt werden drei gepfadete Wege, die alle direkt an einer Bahnstation starten.",
       "Vor dem Start den Pistenbericht prüfen und eine Rückfahrt vor der Dämmerung einplanen.", ["Winter", "Bewegung"]),
-    x(7, "🍲", "Eintopf für vier Tage", "Kochmagazin", "essen", "Hauptgerichte", 2, 88, false,
+    x(7, "🍲", "Eintopf für vier Tage", "Kochmagazin", "essen", "Hauptgerichte", 2, 88,
       "Ein Grundrezept mit Linsen, das mit wechselnden Gewürzen vier verschiedene Essen ergibt.",
       "Grosse Menge ohne Säure kochen, portionieren und erst beim Aufwärmen würzen.", ["Vorrat", "Alltag"], [], [["rezepte", "Hauptgerichte"]]),
   ];
