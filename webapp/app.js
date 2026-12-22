@@ -23,7 +23,7 @@ const photoUrl = (id) => (LOKAL ? LOKAL.url(id) : "/_blob/" + encodeURIComponent
 
 // ---------- Zustand ----------
 const SETTINGS = { type: "settings", welcomed: false, hideExamples: false, name: "", term: 90, noticeSeen: false, kochen: true, rezepte: true, themes: START_THEMES, patterns: null, bundles: {}, abstracts: null };
-const S = { tab: "heute", open: null, edit: null, theme: null, sub: "", bundle: null, moreBundles: false, tq: "", sort: "neu", q: "", filter: "alle", limit: 40, draft: null, aiPatterns: null, busy: "" };
+const S = { tab: "heute", open: null, edit: null, theme: null, sub: "", bundle: null, moreBundles: false, tq: "", sort: "neu", q: "", limit: 40, draft: null, aiPatterns: null, busy: "" };
 let settings = structuredClone(SETTINGS);
 let mine = new Map();
 let samples = new Map(EXAMPLES.map((a) => [a.id, structuredClone(a)]));
@@ -286,40 +286,58 @@ const ALERT = `<h2>Bitte beachten: Datenschutz</h2><p>${LOKAL
   ? "Artikel, Notizen und Fotos liegen unverschlüsselt in diesem Browser. Wer dein entsperrtes Gerät benutzt, kann sie sehen."
   : "Artikel und Notizen sind nur für dich sichtbar. Gespeicherte Fotos könnten auch Personen sehen, denen du die App zum Bearbeiten freigibst."} Fotografiere keine vertraulichen Unterlagen und keine Angaben über andere Personen, zum Beispiel Arztberichte oder Personalakten. ${LOKAL ? "An Claude gehen Inhalte nur, wenn du einen eigenen API-Schlüssel hinterlegst." : "Inhalte gehen erst an Claude, wenn du auf eine KI-Funktion tippst."}</p>`;
 const help = (title, items, open) => `<details class="card" ${open ? "open" : ""}><summary>${title}</summary><ul>${items.filter(Boolean).map((t) => `<li>${t}</li>`).join("")}</ul></details>`;
+const PRIVACY = [
+  LOKAL ? "<b>Speicherort:</b> Alles liegt nur in diesem Browser auf diesem Gerät. Es gibt kein Konto, keine Werbung und keine Auswertung." : "<b>Speicherort:</b> Artikel und Notizen liegen in deinem Claude-Konto und sind nur für dich sichtbar.",
+  LOKAL && "<b>Datenverlust:</b> Löschst du die Browserdaten, ist alles weg. Safari kann Daten auch von sich aus löschen, wenn du die Seite länger nicht öffnest. Lege die App deshalb über Teilen → Zum Home-Bildschirm ab und nutze sie nur dort. Safari und Home-Bildschirm haben getrennte Ablagen. Eine Sicherungskopie gibt es nicht.",
+  LOKAL && "<b>Verbindungen:</b> Die App wird von GitHub Pages geladen. GitHub sieht dabei wie jeder Webserver deine IP-Adresse, aber nie deine Artikel oder Fotos.",
+  LOKAL ? "<b>Texterkennung:</b> Sie läuft auf deinem Gerät. Fotos werden dafür nicht verschickt." : "<b>KI:</b> Für Texterkennung, Abstract, Zuordnung und Zusammenhänge gehen Fotos oder Texte an Claude, aber nur, wenn du darauf tippst.",
+  LOKAL && "<b>KI:</b> Mit eigenem API-Schlüssel gehen Fotos, Texte und bei der Mustersuche auch deine Notizen an Anthropic. Ohne Schlüssel passiert das nie. Der Schlüssel liegt unverschlüsselt in diesem Browser.",
+  "<b>Andere Personen:</b> Achte darauf, dass auf den Fotos keine vertraulichen Angaben über andere stehen.",
+  "<b>Löschen:</b> Ein gelöschter Artikel wird mit seinen Fotos und Notizen entfernt. Nach wenigen Sekunden lässt sich das nicht mehr rückgängig machen.",
+];
+const ACCURACY = ["Erkannte Texte und Abstracts können Fehler enthalten. Vergleiche vor allem Zahlen, Mengen und Namen mit dem Original.", "Abstracts zu Gesundheit, Recht oder Geld ersetzen keine Beratung."];
+const COPYRIGHT = ["Zeitungsartikel sind meist geschützt. Die Kopien sind für dich persönlich gedacht. Gib sie nicht ohne Erlaubnis weiter und veröffentliche sie nicht."];
+// Datenschutzhinweis beim ersten Start. Er lässt sich nur mit «Verstanden» schliessen.
+function askConsent() {
+  let d = $("#consent");
+  if (settings.noticeSeen) { if (d?.open) d.close(); return; }
+  if (d?.open) return;
+  if (!d) {
+    d = Object.assign(document.createElement("dialog"), { id: "consent" });
+    d.setAttribute("aria-labelledby", "consentTitle");
+    d.addEventListener("cancel", (e) => e.preventDefault());
+    d.addEventListener("close", askConsent);
+    document.body.append(d);
+  }
+  const part = (title, items) => `<h2>${title}</h2><ul>${items.filter(Boolean).map((t) => `<li>${t}</li>`).join("")}</ul>`;
+  d.innerHTML = `<div class="in"><div class="body"><h1 id="consentTitle" tabindex="-1">Datenschutz: bitte zuerst lesen 🔒</h1>
+    <section class="card pad alert">${ALERT.replace(/<h2>.*?<\/h2>/, "<h2>Das Wichtigste</h2>")}</section>${part("Im Detail", PRIVACY)}${part("Genauigkeit", ACCURACY)}${part("Urheberrecht", COPYRIGHT)}
+    <p class="mute" style="margin-top:16px">Du findest diese Hinweise jederzeit unter «Hilfe».</p></div><div class="foot"><button class="btn pri" data-act="noticeOk">Verstanden</button></div></div>`;
+  d.showModal(); $("#consentTitle").focus(); d.scrollTop = 0;
+}
 const helpSheet = (open) => sheet(`${sheetHead("Hilfe")}<div class="help"><section class="card pad alert">${ALERT}</section>
-  ${help("Datenschutz im Detail", [
-    LOKAL ? "<b>Speicherort:</b> Alles liegt nur in diesem Browser auf diesem Gerät. Es gibt kein Konto, keine Werbung und keine Auswertung." : "<b>Speicherort:</b> Artikel und Notizen liegen in deinem Claude-Konto und sind nur für dich sichtbar.",
-    LOKAL && "<b>Datenverlust:</b> Löschst du die Browserdaten, ist alles weg. Safari kann Daten auch von sich aus löschen, wenn du die Seite länger nicht öffnest. Lege die App deshalb über Teilen → Zum Home-Bildschirm ab und nutze sie nur dort. Safari und Home-Bildschirm haben getrennte Ablagen. Eine Sicherungskopie gibt es nicht.",
-    LOKAL && "<b>Verbindungen:</b> Die App wird von GitHub Pages geladen. GitHub sieht dabei wie jeder Webserver deine IP-Adresse, aber nie deine Artikel oder Fotos.",
-    LOKAL ? "<b>Texterkennung:</b> Sie läuft auf deinem Gerät. Fotos werden dafür nicht verschickt." : "<b>KI:</b> Für Texterkennung, Abstract, Zuordnung und Zusammenhänge gehen Fotos oder Texte an Claude, aber nur, wenn du darauf tippst.",
-    LOKAL && "<b>KI:</b> Mit eigenem API-Schlüssel gehen Fotos, Texte und bei der Mustersuche auch deine Notizen an Anthropic. Ohne Schlüssel passiert das nie. Der Schlüssel liegt unverschlüsselt in diesem Browser.",
-    "<b>Andere Personen:</b> Achte darauf, dass auf den Fotos keine vertraulichen Angaben über andere stehen.",
-    "<b>Löschen:</b> Ein gelöschter Artikel wird mit seinen Fotos und Notizen entfernt. Nach wenigen Sekunden lässt sich das nicht mehr rückgängig machen.",
-  ], open === "privacy")}
-  ${help("Genauigkeit der Inhalte", ["Erkannte Texte und Abstracts können Fehler enthalten. Vergleiche vor allem Zahlen, Mengen und Namen mit dem Original.", "Abstracts zu Gesundheit, Recht oder Geld ersetzen keine Beratung."])}
-  ${help("Urheberrecht", ["Zeitungsartikel sind meist geschützt. Die Kopien sind für dich persönlich gedacht. Gib sie nicht ohne Erlaubnis weiter und veröffentliche sie nicht."])}
+  ${help("Datenschutz im Detail", PRIVACY, open === "privacy")}
+  ${help("Genauigkeit der Inhalte", ACCURACY)}
+  ${help("Urheberrecht", COPYRIGHT)}
   ${help("Gute Fotos für die Texterkennung", ["Nur den Artikel ins Bild nehmen, ohne die Nachbarartikel.", "Nah ran und das Papier flach hinlegen.", "Lange Artikel auf mehrere Fotos aufteilen und danach «Ein Artikel» wählen.", LOKAL && "Gelesen wird gedruckter Text auf Deutsch. Handschrift erkennt die App auf dem Gerät nicht."])}
   ${help("Artikel bearbeiten und zuordnen", ["Öffne einen Artikel und tippe auf «Bearbeiten» oben rechts oder auf «Themen ändern».", "Steckt in einem Text Verschiedenes, zum Beispiel Wissen über Zwiebeln und ein Rezept, mach daraus mehrere Einträge. Das geht beim Ablegen und auch später unten im Artikel.", "Ein Artikel kann zu mehreren Themen gehören, zum Beispiel Essen und Gesundheit.", "Ein einzelnes Foto löschst du mit dem ✕ auf dem Foto."])}
   ${help("Überblick bei vielen Artikeln", ["Hefte pro Thema bis zu 5 wichtige Artikel an. Sie stehen dann zuoberst.", "Ein Bündel entsteht von selbst, wenn mindestens 3 Artikel vom Gleichen handeln, zum Beispiel von Zwiebeln. Massgebend sind Schlagworte und Titel.", "Bündel kannst du umbenennen und ausblenden. Die Artikel bleiben dabei unverändert."])}</div>`);
 
 function viewToday() {
-  const items = all(), due = items.filter(isDue), rest = items.filter((a) => !isDue(a));
+  const items = all(), due = items.filter(isDue);
   const hr = new Date().getHours(), hi = hr < 11 ? "Guten Morgen" : hr < 17 ? "Hallo" : "Guten Abend", em = hr < 17 ? "☀️" : "🌙";
-  const unread = items.filter((a) => !a.read).length, read = items.length - unread;
-  const shown = rest.filter((a) => (S.filter === "neu" ? !a.read : S.filter === "gelesen" ? a.read : S.filter === "notiz" ? a.kind === "Notiz" : true));
+  const themes = new Set(items.flatMap((a) => topicsOf(a).map((x) => x.theme))).size;
   const next = items.filter((a) => a.reviewAt > Date.now()).sort((a, b) => a.reviewAt - b.reviewAt)[0];
   return `<div class="bar" style="margin:0"><h1>${hi}${settings.name ? ", " + h(settings.name) : ""} ${em}</h1><button class="chip" data-act="help">Hilfe</button></div><p class="mute">${new Date().toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" })}</p>
   ${notice ? `<div class="info"><span>${h(notice)}</span></div>` : ""}
-  ${settings.noticeSeen ? "" : `<section class="card pad alert">${ALERT}<div class="btns"><button class="btn sm pri" data-act="noticeOk">Verstanden</button><button class="btn sm" data-act="help" data-v="privacy">Alles lesen</button></div></section>`}
   <section class="hero"><div class="txt"><h2>${due.length ? "Zeit zum Aufräumen 🧹" : items.length ? "Alles sortiert ☕" : "Noch ganz leer ✂️"}</h2>
-    <p>${items.length ? `${plural(items.length, "Artikel", "Artikel")} · ${unread} ungelesen` : "Tippe unten auf das Plus"}</p></div>
-    ${items.length ? `<div class="ringp" style="--p:${Math.round((read / items.length) * 100)}" role="img" aria-label="${read} von ${items.length} gelesen">${read}/${items.length}</div>` : ""}${ART}</section>
+    <p>${items.length ? `${items.length} Artikel${themes ? " in " + plural(themes, "Thema", "Themen") : ""}` : "Tippe unten auf das Plus"}</p></div>
+    ${ART}</section>
   ${showing() ? `<div class="info"><span>Das sind Beispiele</span><button data-act="hideEx">Ausblenden</button></div>` : ""}
   ${S.draft && !$("#flow").open ? `<div class="info"><span>Du hast einen angefangenen Artikel</span><span class="two-act"><button data-act="dropDraft">Verwerfen</button><button data-act="resume">Fortsetzen</button></span></div>` : ""}
-  ${due.length ? sec("Behalten oder löschen?", `${due.length} offen`) + `<div class="grid">${due.map(card).join("")}</div>` : ""}
+  ${due.length ? `<div class="info"><span>Bei ${plural(due.length, "Artikel", "Artikeln")} ist die Frist abgelaufen</span><button data-act="dueList">Durchgehen</button></div>` : ""}
   ${!due.length && S.cleaned ? `<section class="card party" style="margin-top:16px">${confetti()}<big>🎉</big><h2>Alles erledigt!</h2><p class="mute">${next ? "Nächste Frage am " + day(next.reviewAt) : "Keine weiteren Fragen geplant"}</p></section>` : ""}
-  ${items.length ? sec("Deine Artikel", String(shown.length)) + `<div class="chips">${[["alle", "Alle"], ["neu", "Ungelesen"], ["gelesen", "Gelesen"], ["notiz", "Notizen"]].map(([k, t]) => chip(t, S.filter === k, "filter", k)).join("")}</div>` : ""}
-  ${shown.length ? list(shown) : items.length ? `<div class="empty"><big>🗂️</big><p>Hier ist gerade nichts.</p></div>` : `<div class="empty"><big>📸</big><h2>Noch keine Artikel</h2><p class="mute">Ein Foto genügt. Den Rest ordnen wir zusammen.</p></div>`}
+  ${items.length ? sec("Neueste Artikel", String(items.length)) + list(items) : `<div class="empty"><big>📸</big><h2>Noch keine Artikel</h2><p class="mute">Ein Foto genügt. Den Rest ordnen wir zusammen.</p></div>`}
   <p class="foot-note">${SHORT}</p>`;
 }
 const confetti = () => Array.from({ length: 14 }, (_, i) => `<i style="left:${i % 2 ? 76 + ((i * 11) % 21) : 2 + ((i * 7) % 20)}%;top:${(i * 23 + 5) % 80}%;background:${["#FFCB1F", "#2E8B57", "#00809D", "#D62839", "#9B3FD1"][i % 5]};transform:rotate(${i * 47}deg);opacity:.75"></i>`).join("");
@@ -818,7 +836,7 @@ async function saveDraft() {
     await putArticle({ type: "article", kind: d.kind, title: d.title.trim(), source: d.source.trim(), date: d.date.trim(), a1: d.a1.trim(), a2: d.a2.trim(), text: d.text, tags: d.tags, emoji: d.emoji, topics, by: d.by, notes: [], photos: d.keepPhotos ? photos : [], keepPaper: d.keepPaper, place: d.keepPaper ? d.place.trim() : "", created: now, every: d.term, reviewAt: d.term ? midnight(now + d.term * DAY) : null, read: false, id });
     const [following, ...rest] = d.rest;
     S.draft = following ? { ...following, rest, term: d.term, keepPaper: d.keepPaper, keepPhotos: d.keepPhotos, place: d.place } : null;
-    S.cleaned = false; S.tab = "heute"; S.filter = "alle"; S.open = null;
+    S.cleaned = false; S.tab = "heute"; S.open = null;
     saveSettings({ welcomed: true, themes });
     if (S.draft) { drawFlow(); $("#flow").scrollTop = 0; toast("Abgelegt. Jetzt kommt der nächste Eintrag."); return go(S.draft); }
     $("#flow").close(); scrollTo(0, 0);
@@ -830,10 +848,10 @@ $("#flow").addEventListener("cancel", (e) => { e.preventDefault(); ACT.fClose();
 // ---------- Aktionen ----------
 const ACT = {
   tab: (b) => { S.tab = b.dataset.v; S.open = S.bundle = S.theme = null; S.tq = ""; S.q = ""; S.limit = 40; render(); scrollTo(0, 0); },
-  open: (b) => { S.back = scrollY; S.open = b.dataset.id; render(); scrollTo(0, 0); },
+  open: (b) => { closeSheet(); S.back = scrollY; S.open = b.dataset.id; render(); scrollTo(0, 0); },
   back: () => { S.open = null; render(); scrollTo(0, S.back || 0); },
   more: () => { S.limit += 40; render(); },
-  filter: (b) => { S.filter = b.dataset.v; render(); },
+  dueList: () => { const due = all().filter(isDue); sheet(sheetHead("Behalten oder löschen?") + lines(due)); },
   read: (b) => { const a = get(b.dataset.id); change(a, { read: !a.read }); },
   readHere: (b) => { const a = get(b.dataset.v); change(a, { read: !a.read }); },
   hideEx: () => saveSettings({ hideExamples: true }), showEx: () => saveSettings({ hideExamples: false }),
@@ -944,7 +962,7 @@ const ACT = {
       toast("Foto gelöscht.", "Rückgängig", () => { clearTimeout(t); const a = get(id); if (a) change(a, { photos: [...a.photos.slice(0, at), gone, ...a.photos.slice(at)] }); }, 7000);
     });
   },
-  help: (b) => helpSheet(b.dataset.v), noticeOk: () => saveSettings({ noticeSeen: true }),
+  help: (b) => helpSheet(b.dataset.v), noticeOk: () => { if (saveSettings({ noticeSeen: true })) askConsent(); },
   dropDraft: () => { const d = S.draft; S.draft = null; render(); toast("Entwurf verworfen.", "Rückgängig", () => { S.draft = d; render(); }, 7000); },
   addNote: (b) => { const t = $("#note").value.trim(), a = get(b.dataset.id); if (t) { $("#note").value = ""; change(a, { notes: [{ id: uid(), t: t.slice(0, 5000), at: Date.now() }, ...a.notes] }); toast("Notiz gespeichert."); } else $("#note").focus(); },
   editNote: (b) => { const a = get(b.dataset.id), n = a.notes.find((x) => x.id === b.dataset.v); sheet(`${sheetHead("Notiz ändern")}<form data-form="note" data-id="${h(a.id)}" data-v="${h(n.id)}"><textarea id="eNote" rows="5" aria-label="Notiz">${h(n.t)}</textarea><div class="btns"><button class="btn pri">Speichern</button></div></form><div class="btns"><button class="btn del" data-act="delNote" data-id="${h(a.id)}" data-v="${h(n.id)}">Notiz löschen</button></div>`); },
@@ -1014,7 +1032,7 @@ function ringArcs() {
     return `<path d="M${p(i * 60 + 4)}A42 42 0 0 1 ${p(i * 60 + 56)}" stroke="${c}"/>`;
   }).join("");
 }
-function ready() { $("#splash").classList.add("off"); render(); }
+function ready() { $("#splash").classList.add("off"); render(); if (loaded || !db) askConsent(); }
 async function boot(saved) {
   $("#ring").innerHTML = ringArcs();
   if (saved?.tab) Object.assign(S, { tab: saved.tab, open: saved.open, theme: saved.theme, sub: saved.sub, bundle: saved.bundle || null });

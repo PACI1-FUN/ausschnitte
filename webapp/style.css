@@ -86,7 +86,6 @@ textarea{resize:vertical;line-height:1.5;display:block}
 .hero .art{position:absolute;inset:auto 0 0;width:100%;height:132px}
 @media(min-width:480px){.hero .art:not(.hill){left:auto;right:12%;width:390px}}
 .hero .txt{position:relative;z-index:1}
-.ringp{position:absolute;right:18px;top:18px;width:58px;height:58px;z-index:1;font-weight:800;font-size:14px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(var(--card) 60%,transparent 62%),conic-gradient(var(--ink) calc(var(--p)*1%),var(--pastel2) 0)}
 .party{position:relative;overflow:hidden;text-align:center;padding:24px 16px;display:grid;gap:4px;justify-items:center}
 .party big{font-size:46px;line-height:1.1}
 .party i{position:absolute;width:8px;height:14px;border-radius:2px}
@@ -141,10 +140,10 @@ dialog::backdrop{background:rgb(10 11 12/.5)}
 .ways{display:grid;gap:10px;margin-top:14px}
 .way{display:grid;grid-template-columns:52px 1fr;gap:12px;align-items:center;width:100%}
 .way b{display:block;font-size:16.5px;font-weight:800}
-#flow{width:100%;height:100%;max-width:none;max-height:none}
-#flow .in{max-width:560px;margin:auto;min-height:100%;padding:16px 16px 0;display:flex;flex-direction:column}
-#flow .body{flex:1;padding-bottom:24px}
-#flow .foot{position:sticky;bottom:0;background:var(--bg);padding:12px 0 24px;display:grid;gap:10px}
+#flow,#consent{width:100%;height:100%;max-width:none;max-height:none}
+#flow .in,#consent .in{max-width:560px;margin:auto;min-height:100%;padding:16px 16px 0;display:flex;flex-direction:column}
+#flow .body,#consent .body{flex:1;padding-bottom:24px}
+#flow .foot,#consent .foot{position:sticky;bottom:0;background:var(--bg);padding:12px 0 24px;display:grid;gap:10px}
 .prog{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.prog i{display:block;height:100%;background:var(--ink);border-radius:4px}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
 .opt{min-height:104px;background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:14px;display:grid;gap:4px;align-content:start;border:2.5px solid transparent;width:100%}
@@ -197,3 +196,5 @@ dialog::backdrop{background:rgb(10 11 12/.5)}
 .pair .btn:nth-child(3){grid-column:1/-1}
 @media(min-width:760px){.bundles{grid-template-columns:repeat(6,1fr)}}
 .line.read .ti{text-decoration:none}
+#consent h1{outline:0;margin-top:12px}#consent .body>h2{margin:22px 0 8px}
+#consent ul{margin:0;padding-left:20px;display:grid;gap:8px;font-size:15px}
