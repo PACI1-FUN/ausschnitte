@@ -7,13 +7,17 @@ Web-App, um Zeitungsartikel und Notizen zu fotografieren, nach Themen zu ordnen 
 
 ## Funktionen
 
-- **Aufnehmen:** Fotos (bis 6 pro Artikel) oder Text, mit Texterkennung
-- **Ordnen:** Themen und Unterthemen, von Hand oder als Vorschlag
+- **Aufnehmen:** Fotos (bis 6 pro Artikel) oder Text, Texterkennung freiwillig. Bei mehreren Fotos fragt die App, ob es ein Artikel ist oder mehrere sind
+- **Ordnen:** mehrere Themen und Unterthemen pro Artikel, von Hand oder als Vorschlag
 - **Abstract in zwei Teilen:** «Worum es geht» und «Was du mitnimmst»
 - **Behalten:** Papier-Original, Bild(er), beides oder nur Text
 - **Muster:** Schwerpunkte, wiederkehrende Schlagworte, Ungelesenes
 - **Aufräumen:** Frage «Behalten oder löschen?» nach einer Frist, allgemein oder pro Artikel einstellbar
 - **Notizen** zu jedem Artikel
+
+## Datenschutz
+
+Die Web-App speichert alles unverschlüsselt im Browser und verschickt nichts, solange kein API-Schlüssel hinterlegt ist. Keine vertraulichen Unterlagen und keine Angaben über andere Personen fotografieren. Zeitungsartikel sind meist urheberrechtlich geschützt. Alle Hinweise stehen in der App unter **Hilfe**.
 
 ## Unterschiede der zwei Versionen
 
@@ -26,6 +30,10 @@ Web-App, um Zeitungsartikel und Notizen zu fotografieren, nach Themen zu ordnen 
 | Zusammenhänge im Inhalt | mit eigenem Schlüssel | ja |
 
 Unter **Mehr → Erweitert** lässt sich in der Web-App ein eigener Claude-API-Schlüssel eintragen. Er bleibt im Browser (`localStorage`). Fotos und Texte gehen dann direkt an Anthropic, die Kosten laufen über das eigene API-Konto. Verwendet wird `claude-opus-5-6`, das 30 Tage Datenaufbewahrung bei Anthropic voraussetzt.
+
+## Texterkennung
+
+Vor dem Lesen gleicht `lokal.js` Schatten aus, richtet schiefe Fotos gerade, vergrössert kleine Schrift und liest Spalten nacheinander. Gedruckter deutscher Text, keine Handschrift.
 
 ## Aufbau
 
