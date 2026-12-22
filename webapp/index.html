@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<title>Ausschnitte</title>
+<meta name="description" content="Zeitungsartikel und Notizen fotografieren, Text erkennen, nach Themen ordnen und wieder loswerden.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' data: blob: https://api.anthropic.com">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ausschnitte">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F7F8FA">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121315">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="splash">
+  <svg viewBox="0 0 100 100" width="84" aria-hidden="true"><g fill="none" stroke-width="9"><g id="ring"></g><path d="M32 51l13 13 24-27" stroke="#F2F3F5" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+  <b>SIMPX</b><span>Dein Alltag. Einfach gelöst.</span>
+</div>
+<main id="view"></main>
+<button id="fab" data-act="add" aria-label="Artikel hinzufügen" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+<nav id="tabs" aria-label="Hauptbereiche" hidden></nav>
+<dialog id="flow"></dialog>
+<dialog id="sheet"></dialog>
+<div id="toast" popover="manual" role="status"></div>
+<input type="file" id="cam" accept="image/*" capture="environment" hidden>
+<input type="file" id="pick" accept="image/*" multiple hidden>
+<script src="lokal.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
