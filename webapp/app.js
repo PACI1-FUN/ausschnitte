@@ -39,6 +39,17 @@ const isDue = (a) => a.reviewAt && a.reviewAt <= Date.now();
 const label = (x) => x.t.name + (x.subs.length ? " › " + x.subs.join(", ") : "");
 const topic = (a) => topicsOf(a).map(label).join(" + ") || "Ohne Thema";
 
+// ---------- Darstellung: hell, dunkel oder wie das Gerät (gilt nur auf diesem Gerät) ----------
+const LOOK = "ausschnitte-darstellung";
+let look = "auto";
+try { look = localStorage.getItem(LOOK) || look; } catch { /* ohne Speicher gilt die Einstellung des Geräts */ }
+function applyLook() {
+  look === "auto" ? delete document.documentElement.dataset.look : (document.documentElement.dataset.look = look);
+  // Farbe der Statusleiste in der Web-App
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.content = (look === "auto" ? m.media.includes("dark") : look === "dark") ? "#121315" : "#F7F8FA"; });
+}
+applyLook();
+
 // ---------- Daten aus früheren Versionen ----------
 // Früher hatte ein Artikel genau ein Thema (theme, sub)
 function upgradeArticle({ theme, sub, ...a }) {
@@ -76,7 +87,7 @@ async function putArticle(a) {
 }
 const change = (a, patch) => { const p = putArticle({ ...a, ...patch }); render(); return p.catch(failed); };
 function saveSettings(patch) {
-  if (db && !loaded) { toast("Deine Daten werden noch geladen. Gleich geht es."); return false; }
+  if (db && !loaded) { toast("Deine Daten werden noch geladen. Einen Moment noch."); return false; }
   settings = { ...settings, ...patch };
   if (db) write("_settings", () => ref("_settings").set(settings)).catch(failed);
   render();
@@ -175,7 +186,7 @@ ${images ? "" : "\nMaterial:\n" + text.slice(0, 40000)}`;
     emoji: str(r.emoji, 12), ...(images ? { text: str(r.text, 60000) } : {}),
   };
 }
-// Ohne KI: Titel, erster Abstract-Teil und Thema direkt aus dem erkannten Text
+// Ohne KI: Titel, erster Teil der Zusammenfassung und Thema direkt aus dem erkannten Text
 function readLocally({ lines, text }) {
   const top = Math.max(...lines.filter((l) => l.page === 0 && l.sicher > 50 && l.t.length > 3).map((l) => l.hoch), 0);
   let from = lines.findIndex((l) => top && l.hoch === top), to = from;
@@ -226,7 +237,7 @@ function settle(topics) {
 const face = (a) => (a.photos?.length ? `<img src="${h(photoUrl(a.photos[0]))}" alt="" loading="lazy">` : h(a.emoji || topicsOf(a)[0]?.t.emoji || "📰"));
 const abstract = (a) => a.a1 || a.a2
   ? `<div class="abs">${a.a1 ? `<div><b>Worum es geht</b><p>${h(a.a1)}</p></div>` : ""}${a.a2 ? `<div><b>Was du mitnimmst</b><p>${h(a.a2)}</p></div>` : ""}</div>`
-  : `<div class="abs"><p class="mute">Noch kein Abstract. Tippe, um ihn zu ergänzen.</p></div>`;
+  : `<div class="abs"><p class="mute">Noch keine Zusammenfassung. Tippe, um sie zu ergänzen.</p></div>`;
 const askButton = (a) => (isDue(a) ? `<button class="btn sm ask" data-act="ask" data-id="${h(a.id)}" aria-label="Entscheiden: ${h(a.title)}">Entscheiden</button>` : "");
 function card(a) {
   const due = isDue(a);
@@ -238,6 +249,8 @@ function card(a) {
 }
 const list = (items) => `<div class="grid" id="list">${items.slice(0, S.limit).map(card).join("")}</div>${items.length > S.limit ? `<div class="btns"><button class="btn" data-act="more">Weitere ${items.length - S.limit} zeigen</button></div>` : ""}`;
 const sec = (t, pill) => `<div class="sec"><h2>${h(t)}</h2>${pill ? `<span class="pill">${h(pill)}</span>` : ""}</div>`;
+// Kopf der vier Hauptseiten, rechts immer die Hilfe
+const head = (title) => `<div class="bar head"><h1>${title}</h1><button class="chip" data-act="help">Hilfe</button></div>`;
 const chip = (label, on, act, val) => `<button class="chip" aria-pressed="${!!on}" data-act="${act}" data-v="${h(val)}">${h(label)}</button>`;
 
 const HILL = '<path d="M0 86Q120 66 220 82T390 74V132H0z" fill="var(--pastel2)"/>';
@@ -279,8 +292,8 @@ const viewWelcome = () => `<div class="welcome">
 
 // ---------- Hinweise und Hilfe ----------
 const SHORT = LOKAL
-  ? "<b>Deine Artikel bleiben auf deinem Gerät.</b> Es gibt kein Konto. Fotografiere nichts Vertrauliches über andere Personen. Massgebend ist immer das Original."
-  : "<b>Deine Artikel liegen in deinem Claude-Konto.</b> Fotografiere nichts Vertrauliches über andere Personen. Massgebend ist immer das Original.";
+  ? "<b>Deine Artikel bleiben auf deinem Gerät.</b> Es gibt kein Konto. Fotografiere nichts Vertrauliches über andere Personen. Im Zweifel gilt immer das Original."
+  : "<b>Deine Artikel liegen in deinem Claude-Konto.</b> Fotografiere nichts Vertrauliches über andere Personen. Im Zweifel gilt immer das Original.";
 const ALERT = `<h2>Bitte beachten: Datenschutz</h2><p>${LOKAL
   ? "Artikel, Notizen und Fotos liegen unverschlüsselt in diesem Browser. Wer dein entsperrtes Gerät benutzt, kann sie sehen."
   : "Artikel und Notizen sind nur für dich sichtbar. Gespeicherte Fotos könnten auch Personen sehen, denen du die App zum Bearbeiten freigibst."} Fotografiere keine vertraulichen Unterlagen und keine Angaben über andere Personen, zum Beispiel Arztberichte oder Personalakten. ${LOKAL ? "An Claude gehen Inhalte nur, wenn du einen eigenen API-Schlüssel hinterlegst." : "Inhalte gehen erst an Claude, wenn du auf eine KI-Funktion tippst."}</p>`;
@@ -289,12 +302,12 @@ const PRIVACY = [
   LOKAL ? "<b>Speicherort:</b> Alles liegt nur in diesem Browser auf diesem Gerät. Es gibt kein Konto, keine Werbung und keine Auswertung." : "<b>Speicherort:</b> Artikel und Notizen liegen in deinem Claude-Konto und sind nur für dich sichtbar.",
   LOKAL && "<b>Datenverlust:</b> Löschst du die Browserdaten, ist alles weg. Safari kann Daten auch von sich aus löschen, wenn du die Seite länger nicht öffnest. Lege die App deshalb über Teilen → Zum Home-Bildschirm ab und nutze sie nur dort. Safari und Home-Bildschirm haben getrennte Ablagen. Eine Sicherungskopie gibt es nicht.",
   LOKAL && "<b>Verbindungen:</b> Die App wird von GitHub Pages geladen. GitHub sieht dabei wie jeder Webserver deine IP-Adresse, aber nie deine Artikel oder Fotos.",
-  LOKAL ? "<b>Texterkennung:</b> Sie läuft auf deinem Gerät. Fotos werden dafür nicht verschickt." : "<b>KI:</b> Für Texterkennung, Abstract, Zuordnung und Zusammenhänge gehen Fotos oder Texte an Claude, aber nur, wenn du darauf tippst.",
+  LOKAL ? "<b>Texterkennung:</b> Sie läuft auf deinem Gerät. Fotos werden dafür nicht verschickt." : "<b>KI:</b> Für Texterkennung, Zusammenfassung, Zuordnung und Zusammenhänge gehen Fotos oder Texte an Claude, aber nur, wenn du darauf tippst.",
   LOKAL && "<b>KI:</b> Mit eigenem API-Schlüssel gehen Fotos, Texte und bei der Mustersuche auch deine Notizen an Anthropic. Ohne Schlüssel passiert das nie. Der Schlüssel liegt unverschlüsselt in diesem Browser.",
   "<b>Andere Personen:</b> Achte darauf, dass auf den Fotos keine vertraulichen Angaben über andere stehen.",
   "<b>Löschen:</b> Ein gelöschter Artikel wird mit seinen Fotos und Notizen entfernt. Nach wenigen Sekunden lässt sich das nicht mehr rückgängig machen.",
 ];
-const ACCURACY = ["Erkannte Texte und Abstracts können Fehler enthalten. Vergleiche vor allem Zahlen, Mengen und Namen mit dem Original.", "Abstracts zu Gesundheit, Recht oder Geld ersetzen keine Beratung."];
+const ACCURACY = ["Erkannte Texte und Zusammenfassungen können Fehler enthalten. Vergleiche vor allem Zahlen, Mengen und Namen mit dem Original.", "Zusammenfassungen zu Gesundheit, Recht oder Geld ersetzen keine Beratung."];
 const COPYRIGHT = ["Zeitungsartikel sind meist geschützt. Die Kopien sind für dich persönlich gedacht. Gib sie nicht ohne Erlaubnis weiter und veröffentliche sie nicht."];
 // Datenschutzhinweis beim ersten Start. Er lässt sich nur mit «Verstanden» schliessen.
 function askConsent() {
@@ -318,16 +331,16 @@ const helpSheet = (open) => sheet(`${sheetHead("Hilfe")}<div class="help"><secti
   ${help("Datenschutz im Detail", PRIVACY, open === "privacy")}
   ${help("Genauigkeit der Inhalte", ACCURACY)}
   ${help("Urheberrecht", COPYRIGHT)}
-  ${help("Gute Fotos für die Texterkennung", ["Nur den Artikel ins Bild nehmen, ohne die Nachbarartikel.", "Nah ran und das Papier flach hinlegen.", "Lange Artikel auf mehrere Fotos aufteilen und danach «Ein Artikel» wählen.", LOKAL && "Gelesen wird gedruckter Text auf Deutsch. Handschrift erkennt die App auf dem Gerät nicht."])}
+  ${help("Gute Fotos für die Texterkennung", ["Nimm nur den Artikel ins Bild, ohne die Nachbarartikel.", "Geh nah ran und leg das Papier flach hin.", "Teile lange Artikel auf mehrere Fotos auf und wähle danach «Ein Artikel».", LOKAL && "Gelesen wird gedruckter Text auf Deutsch. Handschrift erkennt die App auf dem Gerät nicht."])}
   ${help("Artikel bearbeiten und zuordnen", ["Öffne einen Artikel und tippe auf «Bearbeiten» oben rechts oder auf «Themen ändern».", "Steckt in einem Text Verschiedenes, zum Beispiel Wissen über Zwiebeln und ein Rezept, mach daraus mehrere Einträge. Das geht beim Ablegen und auch später unten im Artikel.", "Ein Artikel kann zu mehreren Themen gehören, zum Beispiel Essen und Gesundheit.", "Ein einzelnes Foto löschst du mit dem ✕ auf dem Foto."])}
-  ${help("Überblick bei vielen Artikeln", ["Hefte pro Thema bis zu 5 wichtige Artikel an. Sie stehen dann zuoberst.", "Ein Bündel entsteht von selbst, wenn mindestens 3 Artikel vom Gleichen handeln, zum Beispiel von Zwiebeln. Massgebend sind Schlagworte und Titel.", "Bündel kannst du umbenennen und ausblenden. Die Artikel bleiben dabei unverändert."])}</div>`);
+  ${help("Überblick bei vielen Artikeln", ["Hefte pro Thema bis zu 5 wichtige Artikel an. Sie stehen dann zuoberst.", "Ein Bündel entsteht von selbst, wenn mindestens 3 Artikel vom Gleichen handeln, zum Beispiel von Zwiebeln. Die App schaut dafür auf Schlagworte und Titel.", "Bündel kannst du umbenennen und ausblenden. Die Artikel bleiben dabei unverändert."])}</div>`);
 
 function viewToday() {
   const items = all(), due = items.filter(isDue);
-  const hr = new Date().getHours(), hi = hr < 11 ? "Guten Morgen" : hr < 17 ? "Hallo" : "Guten Abend", em = hr < 17 ? "☀️" : "🌙";
+  const hr = new Date().getHours(), hi = hr < 11 ? "Guten Morgen" : hr < 18 ? "Hallo" : "Guten Abend";
   const themes = new Set(items.flatMap((a) => topicsOf(a).map((x) => x.theme))).size;
   const next = items.filter((a) => a.reviewAt > Date.now()).sort((a, b) => a.reviewAt - b.reviewAt)[0];
-  return `<div class="bar" style="margin:0"><h1>${hi}${settings.name ? ", " + h(settings.name) : ""} ${em}</h1><button class="chip" data-act="help">Hilfe</button></div><p class="mute">${new Date().toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" })}</p>
+  return `<p class="app-name">Ausschnitte</p>${head(`${hi}${settings.name ? ", " + h(settings.name) : ""} ✂️`)}<p class="mute">${new Date().toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" })}</p>
   ${notice ? `<div class="info"><span>${h(notice)}</span></div>` : ""}
   <section class="hero"><div class="txt"><h2>${due.length ? "Zeit zum Aufräumen 🧹" : items.length ? "Alles sortiert ☕" : "Noch ganz leer ✂️"}</h2>
     <p>${items.length ? `${items.length} Artikel${themes ? " in " + plural(themes, "Thema", "Themen") : ""}` : "Tippe unten auf das Plus"}</p></div>
@@ -336,7 +349,7 @@ function viewToday() {
   ${S.draft && !$("#flow").open ? `<div class="info"><span>Du hast einen angefangenen Artikel</span><span class="two-act"><button data-act="dropDraft">Verwerfen</button><button data-act="resume">Fortsetzen</button></span></div>` : ""}
   ${due.length ? `<div class="info"><span>Bei ${plural(due.length, "Artikel", "Artikeln")} ist die Frist abgelaufen</span><button data-act="dueList">Durchgehen</button></div>` : ""}
   ${!due.length && S.cleaned ? `<section class="card party" style="margin-top:16px">${confetti()}<big>🎉</big><h2>Alles erledigt!</h2><p class="mute">${next ? "Nächste Frage am " + day(next.reviewAt) : "Keine weiteren Fragen geplant"}</p></section>` : ""}
-  ${items.length ? sec("Neueste Artikel", String(items.length)) + list(items) : `<div class="empty"><big>📸</big><h2>Noch keine Artikel</h2><p class="mute">Ein Foto genügt. Den Rest ordnen wir zusammen.</p></div>`}
+  ${items.length ? sec("Neueste Artikel", String(items.length)) + list(items) : `<div class="empty"><big>📸</big><h2>Noch keine Artikel</h2><p class="mute">Tippe auf das Plus und fotografiere deinen ersten Artikel.</p></div>`}
   <p class="foot-note">${SHORT}</p>`;
 }
 const confetti = () => Array.from({ length: 14 }, (_, i) => `<i style="left:${i % 2 ? 76 + ((i * 11) % 21) : 2 + ((i * 7) % 20)}%;top:${(i * 23 + 5) % 80}%;background:${["#FFCB1F", "#2E8B57", "#00809D", "#D62839", "#9B3FD1"][i % 5]};transform:rotate(${i * 47}deg);opacity:.75"></i>`).join("");
@@ -364,7 +377,7 @@ function viewThemes() {
     }
     S.theme = null;
   }
-  return `<h1>Themen 🗂️</h1><label for="q">Suchen in Titel, Text und Notizen</label><input id="q" type="search" placeholder="z.B. Haferflocken" value="${h(S.q)}" autocomplete="off"><div id="hits">${S.q.trim() ? results() : themeGrid()}</div>`;
+  return `${head("Themen 🗂️")}<label for="q">Suchen in Titel, Text und Notizen</label><input id="q" type="search" placeholder="z. B. Haferflocken" value="${h(S.q)}" autocomplete="off"><div id="hits">${S.q.trim() ? results() : themeGrid()}</div>`;
 }
 
 // ---------- Bündel: Artikel zum gleichen Gegenstand, auch über Themen hinweg ----------
@@ -434,7 +447,7 @@ const lines = (items, info) => `<div class="card lines">${items.map((a) => line(
 const withAbstracts = (n) => settings.abstracts ?? n <= 12;
 const yearOf = (a) => a.date.match(/(?:19|20)\d\d/)?.[0] || String(new Date(a.created).getFullYear());
 const finds = (items, q) => { const w = q.trim().toLowerCase().split(/\s+/); return items.filter((a) => w.every((x) => matches(a, x))); };
-// Liste nach Wahl: mit Abstract oder kompakt, allenfalls nach Quelle oder Jahr gegliedert
+// Liste nach Wahl: mit Zusammenfassung oder kompakt, allenfalls nach Quelle oder Jahr gegliedert
 function sorted(items) {
   const cards = withAbstracts(items.length), show = (l) => (cards ? `<div class="grid">${l.map(card).join("")}</div>` : lines(l));
   const pool = S.sort === "neu" ? items : null;
@@ -445,7 +458,7 @@ function sorted(items) {
   const order = [...groups].sort((a, b) => (S.sort === "jahr" ? b[0].localeCompare(a[0]) : (a[0] === "Ohne Quelle") - (b[0] === "Ohne Quelle") || b[1].length - a[1].length));
   return `<div id="list">${order.map(([name, l], i) => `<details class="group" ${i ? "" : "open"}><summary><span>${h(name)} <span class="pill">${l.length}</span></span></summary>${show(l)}</details>`).join("")}</div>`;
 }
-const sortBar = (items) => `<div class="chips">${[["neu", "Neueste"], ["quelle", "Quelle"], ["jahr", "Jahr"]].map(([k, t]) => chip(t, S.sort === k, "sort", k)).join("")}${chip("Mit Abstract", withAbstracts(items.length), "abstracts", withAbstracts(items.length) ? "" : "1")}</div>`;
+const sortBar = (items) => `<div class="chips">${[["neu", "Neueste"], ["quelle", "Quelle"], ["jahr", "Jahr"]].map(([k, t]) => chip(t, S.sort === k, "sort", k)).join("")}${chip("Mit Zusammenfassung", withAbstracts(items.length), "abstracts", withAbstracts(items.length) ? "" : "1")}</div>`;
 function bundleTiles(items) {
   const here = new Set(items), hit = allBundles(all()).filter((b) => b.l.filter((a) => here.has(a)).length > 1), list = hit.filter((b) => !b.hidden), gone = hit.length - list.length;
   if (!hit.length) return "";
@@ -465,7 +478,7 @@ function viewBundle(b) {
   const part = (title, l) => (l.length ? sec(title, String(l.length)) + (withAbstracts(b.l.length) ? `<div class="grid">${l.map(card).join("")}</div>` : lines(l)) : "");
   return `<div class="bar stay"><button class="ico" data-act="bundleBack" aria-label="Zurück">${svg("back")}</button><h1>${h(b.emoji + " " + b.name)}</h1><button class="chip" data-act="editBundle" data-v="${h(b.key)}">Bearbeiten</button></div>
   <p class="mute">${b.l.length} Artikel${names.length ? " aus " + h(names.length > 1 ? names.slice(0, -1).join(", ") + " und " + names.at(-1) : names[0]) : ""}</p>
-  <div class="chips" style="padding-top:12px">${chip("Mit Abstract", withAbstracts(b.l.length), "abstracts", withAbstracts(b.l.length) ? "" : "1")}</div>
+  <div class="chips" style="padding-top:12px">${chip("Mit Zusammenfassung", withAbstracts(b.l.length), "abstracts", withAbstracts(b.l.length) ? "" : "1")}</div>
   ${recipes.length ? part("Wissen 💡", rest) + part("Rezepte 📖", recipes) : part("Artikel", rest)}`;
 }
 function bundleSheet(b, emoji = b.emoji) {
@@ -506,11 +519,11 @@ function viewPatterns() {
   const items = all(), { out, groups } = findPatterns(items), max = groups[0]?.l.length || 1;
   const ai = showing() ? S.aiPatterns : settings.patterns;
   const aiList = (ai?.list || []).map((p) => ({ ...p, ids: p.ids.filter((id) => get(id)) })).filter((p) => p.ids.length);
-  if (items.length < 3) return `<h1>Muster 🔎</h1><div class="empty"><big>🧩</big><h2>Noch zu wenig Artikel</h2><p class="mute">Ab drei Artikeln zeigt dir die App, was sich wiederholt.</p></div>`;
-  return `<h1>Muster 🔎</h1><p class="mute">Aus ${items.length} ${showing() ? "Beispielen" : "Artikeln"}</p>
+  if (items.length < 3) return `${head("Muster 🔎")}<div class="empty"><big>🧩</big><h2>Noch zu wenige Artikel</h2><p class="mute">Ab drei Artikeln zeigt dir die App, was sich wiederholt.</p></div>`;
+  return `${head("Muster 🔎")}<p class="mute">Aus ${items.length} ${showing() ? "Beispielen" : "Artikeln"}</p>
   ${sec("Worüber du sammelst")}<section class="card pad"><ul class="bars">${groups.map((g) => `<li title="${h(g.t.name)}: ${g.l.length}"><span>${h(g.t.emoji + " " + g.t.name)}</span><i style="width:${(g.l.length / max) * 100}%"></i><b>${g.l.length}</b></li>`).join("")}</ul></section>
   ${sec("Das fällt auf", String(out.length))}${out.length ? `<div class="grid">${out.map(patCard).join("")}</div>` : `<p class="mute">Noch nichts Auffälliges. Mit mehr Artikeln wird das Bild klarer.</p>`}
-  ${sec("Zusammenhänge im Inhalt")}${aiList.length ? `<div class="grid">${aiList.map(patCard).join("")}</div><p class="mute" style="margin-top:10px">Von der KI gefunden am ${day(ai.at)}</p>` : `<p class="mute">Die KI liest Abstracts und Notizen und sucht Themen, die sich über mehrere Artikel ziehen.</p>`}
+  ${sec("Zusammenhänge im Inhalt")}${aiList.length ? `<div class="grid">${aiList.map(patCard).join("")}</div><p class="mute" style="margin-top:10px">Von der KI gefunden am ${day(ai.at)}</p>` : `<p class="mute">Die KI liest Zusammenfassungen und Notizen und sucht Themen, die sich über mehrere Artikel ziehen.</p>`}
   ${sample ? `<div class="btns"><button class="btn pri" data-act="aiPatterns" ${S.busy ? "disabled" : ""}>${S.busy === "pat" ? "Sucht Zusammenhänge …" : aiList.length ? "Nochmals suchen" : "Mit KI suchen"}</button></div>` : `<p class="mute">${LOKAL ? "Dafür braucht es einen Claude-API-Schlüssel unter Mehr → Erweitert." : "In dieser Ansicht ist die KI nicht verfügbar."}</p>`}`;
 }
 async function aiPatterns() {
@@ -555,15 +568,16 @@ ${items.map((a, i) => `${i}. ${a.title}. ${a.a1.slice(0, 300) || a.text.slice(0,
 }
 
 // ---------- Mehr ----------
-const viewMore = () => `<h1>Mehr ⚙️</h1>
+const viewMore = () => `${head("Mehr ⚙️")}
   ${sec("Aufräumen")}<section class="card pad"><b>Wann soll die App nachfragen?</b><p class="mute">Gilt für neue Artikel. Bei jedem Artikel kannst du die Frist einzeln ändern. Die Frage erscheint, wenn du die App öffnest.</p>
     <div class="chips wrap" style="margin-top:8px">${termChips(settings.term, "defTerm")}</div></section>
   ${sec("Persönlich")}<section class="card pad"><label for="name" style="margin-top:0">Wie heisst du?</label><input id="name" value="${h(settings.name)}" maxlength="40" autocomplete="given-name" placeholder="Für die Begrüssung"></section>
   ${sec("Themen")}<section class="card" style="padding:4px 16px">${settings.themes.map((t) => `<button class="set" data-act="editTheme" data-v="${h(t.id)}"><span><b>${h(t.emoji + " " + t.name)}</b><span class="mute">${h(t.subs.join(", ") || "Keine Unterthemen")}</span></span><span class="mute">Ändern</span></button>`).join("")}</section>
   <div class="btns"><button class="btn sm" data-act="editTheme" data-v="">Neues Thema</button>${!mine.size && settings.hideExamples ? '<button class="btn sm" data-act="showEx">Beispiele zeigen</button>' : ""}</div>
   ${sec("Gut zu wissen")}<section class="card pad">${LOKAL ? `<p class="mute">${SHORT}</p><div class="btns"><button class="btn sm" data-act="help" data-v="privacy">Datenschutz und Hilfe</button></div></section>
-  <details class="card" style="margin-top:20px;padding:4px 16px"><summary>Erweitert</summary><form data-form="key" style="padding-bottom:16px"><p class="mute">Mit einem eigenen Claude-API-Schlüssel liest die KI Fotos genauer, schreibt beide Abstract-Teile, ordnet zu und sucht Zusammenhänge. Fotos und Texte gehen dafür an Anthropic, und die Kosten laufen über dein API-Konto. Der Schlüssel bleibt in diesem Browser.</p>
-    <label for="apiKey">API-Schlüssel</label><input id="apiKey" type="password" autocomplete="off" placeholder="${LOKAL.hasKey() ? "Gespeichert" : "sk-ant-…"}"><label class="ok"><input type="checkbox" id="apiOk" required><span>Ich bin einverstanden, dass Fotos, Texte und Notizen für die KI an Anthropic gehen.</span></label><div class="btns"><button class="btn sm pri">Speichern</button>${LOKAL.hasKey() ? '<button type="button" class="btn sm" data-act="dropKey">Entfernen</button>' : ""}</div></form></details>` : `<p class="mute">${SHORT}</p><div class="btns"><button class="btn sm" data-act="help" data-v="privacy">Datenschutz und Hilfe</button></div></section>`}`;
+  <details class="card" style="margin-top:20px;padding:4px 16px"><summary>Erweitert</summary><form data-form="key" style="padding-bottom:16px"><p class="mute">Mit einem eigenen Claude-API-Schlüssel liest die KI Fotos genauer, schreibt beide Teile der Zusammenfassung, ordnet zu und sucht Zusammenhänge. Fotos und Texte gehen dafür an Anthropic, und die Kosten laufen über dein API-Konto. Der Schlüssel bleibt in diesem Browser.</p>
+    <label for="apiKey">API-Schlüssel</label><input id="apiKey" type="password" autocomplete="off" placeholder="${LOKAL.hasKey() ? "Gespeichert" : "sk-ant-…"}"><label class="ok"><input type="checkbox" id="apiOk" required><span>Ich bin einverstanden, dass Fotos, Texte und Notizen für die KI an Anthropic gehen.</span></label><div class="btns"><button class="btn sm pri">Speichern</button>${LOKAL.hasKey() ? '<button type="button" class="btn sm" data-act="dropKey">Entfernen</button>' : ""}</div></form></details>` : `<p class="mute">${SHORT}</p><div class="btns"><button class="btn sm" data-act="help" data-v="privacy">Datenschutz und Hilfe</button></div></section>`}
+  ${sec("Darstellung")}<div class="seg" role="group" aria-label="Darstellung">${[["light", "☀️ Hell"], ["dark", "🌙 Dunkel"], ["auto", "Wie das Gerät"]].map(([k, t]) => `<button data-act="look" data-v="${k}" aria-pressed="${look === k}">${t}</button>`).join("")}</div>`;
 const termChips = (val, act) => TERMS.map(([d, t]) => chip(t, val === d, act, d)).join("") + chip(TERMS.some(([d]) => d === val) ? "Eigene Frist" : `${val} Tage`, !TERMS.some(([d]) => d === val), act, "own");
 
 // ---------- Detail ----------
@@ -572,18 +586,18 @@ const viewDetail = (a) => `<div class="detail"><div class="bar stay"><button cla
   <h1>${a.photos.length ? "" : h(a.emoji || "📰") + " "}${h(a.title)}</h1><p class="mute" style="margin-top:6px">${h([a.kind, a.source, a.date].filter(Boolean).join(" · "))} · Abgelegt am ${day(a.created)}</p>
   <div class="meta">${topicsOf(a).map((x) => `<button class="chip" data-act="goTheme" data-v="${h(x.theme)}">${h(x.t.emoji + " " + label(x))}</button>`).join("") || '<span class="pill">Ohne Thema</span>'}</div>
   <div class="pair"><button class="btn sm" data-act="pickTheme" data-id="${h(a.id)}">🗂️ Themen ändern</button><button class="btn sm" data-act="pin" data-id="${h(a.id)}" aria-pressed="${!!a.pinned}">${a.pinned ? "📌 Lösen" : "📌 Anheften"}</button></div>
-  ${a.a1 || a.a2 ? abstract(a) : `<section class="card pad" style="margin-top:16px"><b>Noch kein Abstract</b><div class="btns">${sample && a.text ? `<button class="btn sm pri" data-act="absAI" data-id="${h(a.id)}" ${S.busy ? "disabled" : ""}>${S.busy === "abs" ? "Fasst zusammen …" : "Mit KI schreiben"}</button>` : ""}<button class="btn sm" data-act="editArticle" data-id="${h(a.id)}">Selbst schreiben</button></div></section>`}
+  ${a.a1 || a.a2 ? abstract(a) : `<section class="card pad" style="margin-top:16px"><b>Noch keine Zusammenfassung</b><div class="btns">${sample && a.text ? `<button class="btn sm pri" data-act="absAI" data-id="${h(a.id)}" ${S.busy ? "disabled" : ""}>${S.busy === "abs" ? "Fasst zusammen …" : "Mit KI schreiben"}</button>` : ""}<button class="btn sm" data-act="editArticle" data-id="${h(a.id)}">Selbst schreiben</button></div></section>`}
   ${sec("Deine Notizen", a.notes.length ? String(a.notes.length) : "")}
   <section class="card pad"><textarea id="note" rows="2" placeholder="Was willst du dir merken?" aria-label="Neue Notiz"></textarea><div class="btns"><button class="btn sm pri" data-act="addNote" data-id="${h(a.id)}">Notiz speichern</button></div>
   ${a.notes.map((n) => `<div class="note"><div><p>${h(n.t)}</p><span class="mute">${day(n.at)}</span></div><button class="chip" data-act="editNote" data-id="${h(a.id)}" data-v="${h(n.id)}">Ändern</button></div>`).join("")}</section>
   ${a.tags.length ? `<div class="meta" style="margin-top:16px">${a.tags.map((t) => `<span class="pill">${h(t)}</span>`).join("")}</div>` : ""}
   ${((l) => (l.length ? sec("Gehört zu") + `<div class="meta">${l.map((b) => `<button class="chip" data-act="goBundle" data-v="${h(b.key)}">${h(b.emoji + " " + b.name)} ${b.l.length}</button>`).join("")}</div>` : ""))(allBundles(all()).filter((b) => !b.hidden && b.l.includes(a)).slice(0, 4))}
   ${a.text ? `<details class="card" style="margin-top:20px;padding:4px 16px"><summary>Ganzer Text</summary><p class="raw" style="padding-bottom:14px">${h(a.text)}</p></details>` : ""}
-  ${mine.has(a.id) && blocksOf(a.text).length > 1 ? `<div class="btns"><button class="btn" data-act="splitArticle" data-id="${h(a.id)}">✂️ Weiteren Eintrag aus diesem Text</button></div>` : ""}
+  ${mine.has(a.id) && blocksOf(a.text).length > 1 ? `<div class="btns"><button class="btn" data-act="splitArticle" data-id="${h(a.id)}">✂️ Weiteren Eintrag daraus machen</button></div>` : ""}
   ${sec("Aufbewahrung")}<section class="card" style="padding:4px 16px">
     <button class="set" data-act="keepEdit" data-id="${h(a.id)}"><span><b>Papier-Original</b><span class="mute">${a.keepPaper ? "Aufbewahrt" + (a.place ? ": " + h(a.place) : "") : "Nicht aufbewahrt"}</span></span><span class="mute">Ändern</span></button>
     <div class="set"><span><b>Fotos in der App</b><span class="mute">${a.photos.length ? plural(a.photos.length, "Foto", "Fotos") : "Keine gespeichert"}</span></span>${a.photos.length ? `<button class="chip" data-act="dropPhotos" data-id="${h(a.id)}">${a.photos.length > 1 ? "Alle löschen" : "Löschen"}</button>` : ""}</div>
-    <button class="set" data-act="ask" data-id="${h(a.id)}"><span><b>Nächste Löschfrage</b><span class="mute">${a.reviewAt ? day(a.reviewAt) : "Keine Nachfrage"}</span></span><span class="mute">Ändern</span></button></section>
+    <button class="set" data-act="ask" data-id="${h(a.id)}"><span><b>Nächste Nachfrage</b><span class="mute">${a.reviewAt ? day(a.reviewAt) : "Keine Nachfrage"}</span></span><span class="mute">Ändern</span></button></section>
   <div class="btns"><button class="btn del" data-act="askDelete" data-id="${h(a.id)}">Artikel löschen</button></div></div>`;
 
 function askSheet(a) {
@@ -600,7 +614,7 @@ function picker(x) {
   const tile = (t, on) => `<button type="button" class="opt" aria-pressed="${on}" data-act="tpTheme" data-v="${h(t.id)}"><big>${h(t.emoji)}</big><b>${h(t.name)}</b></button>`;
   return `<div class="tiles small">${fresh.map((c) => tile({ ...c, id: c.theme }, true)).join("")}${settings.themes.map((t) => tile(t, chosen.some((c) => c.theme === t.id))).join("")}</div>
     ${chosen.map((c) => { const subs = [...new Set([...(c.name ? [] : c.t.subs), ...c.subs])]; return `<label>${h(c.t.emoji + " " + c.t.name)}: Unterthema</label><div class="chips wrap">${subs.map((s) => `<button type="button" class="chip" aria-pressed="${c.subs.includes(s)}" data-act="tpSub" data-v="${h(JSON.stringify([c.theme, s]))}">${h(s)}</button>`).join("")}${x.adding === c.theme ? "" : `<button type="button" class="chip" data-act="tpAsk" data-v="${h(c.theme)}">+ Neues</button>`}</div>${x.adding === c.theme ? `<div class="two" style="grid-template-columns:1fr auto;margin-top:8px"><input id="tp-sub" maxlength="40" placeholder="Neues Unterthema" aria-label="Neues Unterthema"><button type="button" class="btn sm" style="height:48px" data-act="tpNewSub">Hinzufügen</button></div>` : ""}`; }).join("")}
-    <label for="tp-new">Eigenes Thema</label><div class="two" style="grid-template-columns:1fr auto"><input id="tp-new" maxlength="40" placeholder="z.B. Familie"><button type="button" class="btn sm" style="height:48px" data-act="tpNew">Hinzufügen</button></div>`;
+    <label for="tp-new">Eigenes Thema</label><div class="two" style="grid-template-columns:1fr auto"><input id="tp-new" maxlength="40" placeholder="z. B. Familie"><button type="button" class="btn sm" style="height:48px" data-act="tpNew">Hinzufügen</button></div>`;
 }
 const picking = () => ($("#flow").open ? S.draft : S.edit);
 const keepInput = () => { $("#flow").open ? readFlow() : readEdit(); return picking(); };
@@ -619,7 +633,7 @@ function editThemeSheet(t, draft) {
   editThemeSheet.d = d;
   sheet(`${sheetHead(d.id ? "Thema bearbeiten" : "Neues Thema")}<form data-form="theme"><label for="tName">Name</label><input id="tName" value="${h(d.name)}" maxlength="40" required>
   <label>Symbol</label><div class="chips wrap">${[...new Set([d.emoji, ...EMOJIS])].map((e) => chip(e, e === d.emoji, "tEmoji", e)).join("")}</div>
-  <label for="tSubs">Unterthemen, durch Komma getrennt</label><textarea id="tSubs" rows="2" placeholder="z.B. Frühstück, Desserts, Drinks">${h(d.subs.join(", "))}</textarea>
+  <label for="tSubs">Unterthemen, durch Komma getrennt</label><textarea id="tSubs" rows="2" placeholder="z. B. Frühstück, Desserts, Drinks">${h(d.subs.join(", "))}</textarea>
   <div class="btns"><button class="btn pri">Speichern</button></div></form>${d.id ? `<div class="btns"><button class="btn del" data-act="delTheme" data-v="${h(d.id)}">Thema löschen, Artikel behalten</button></div>` : ""}`);
 }
 const readThemeForm = () => ({ ...editThemeSheet.d, name: $("#tName").value.trim(), subs: [...new Set($("#tSubs").value.split(/[,\n]/).map((s) => s.trim().slice(0, 40)).filter(Boolean))] });
@@ -662,7 +676,7 @@ function startSplit(d) {
   Object.assign(d, { blocks, cur: 0, step: "auszug", err: "", parts: d.from ? [recipe || []] : [other, recipe || []] });
 }
 const heading = (t) => (t.length < 100 && !/[.!?:]$/.test(t) ? t : "");
-// Titel, erster Abstract-Teil und Themen aus einem Textabschnitt, ohne KI
+// Titel, erster Teil der Zusammenfassung und Themen aus einem Textabschnitt, ohne KI
 function describe(blocks, fallback) {
   const title = fallback || heading(blocks[0]), body = (heading(blocks[0]) ? blocks.slice(1) : blocks).join(" ");
   return { title, a1: (body.match(/[^.!?]+[.!?]+/g) || [body]).slice(0, 2).join("").trim().slice(0, 700), a2: "", tags: keywords(title, body), emoji: "", topics: guessTheme(title + " " + body) };
@@ -731,7 +745,7 @@ const FLOW = {
       next(many ? `Weiter mit ${plural(n, "Artikel", "Artikeln")}` : "Weiter")];
   },
   auszug: (d) => [`<h1>${d.from ? "Was soll ein eigener Eintrag werden?" : "Was steckt alles drin?"} ✂️</h1><p class="mute" style="margin-top:6px">Tippe die Abschnitte an, die zum gewählten Eintrag gehören. ${d.from ? "Der bisherige Artikel bleibt unverändert." : "Ein Abschnitt darf auch zu mehreren gehören."}</p>
-    ${sample ? `<div class="btns"><button class="btn sm" data-act="splitAI" ${d.busy ? "disabled" : ""}>${d.busy ? "Teilt auf …" : "Von KI aufteilen lassen"}</button></div>` : ""}
+    ${sample ? `<div class="btns"><button class="btn sm" data-act="splitAI" ${d.busy ? "disabled" : ""}>${d.busy ? "Teilt auf …" : "Von der KI aufteilen lassen"}</button></div>` : ""}
     <div class="chips wrap stay-top">${d.parts.map((p, i) => chip(`Eintrag ${i + 1} (${p.length})`, d.cur === i, "xPart", i)).join("")}${d.parts.length < 5 ? '<button class="chip" data-act="xAdd">+ Eintrag</button>' : ""}</div>
     <div class="blocks">${d.blocks.map((b, i) => { const on = d.parts.flatMap((p, n) => (p.includes(i) ? [n + 1] : [])); return `<button class="block" aria-pressed="${d.parts[d.cur].includes(i)}" data-act="xBlock" data-v="${i}"><span>${h(b)}</span>${on.length ? `<small>Eintrag ${on.join(" und ")}</small>` : "<small>Nicht zugeteilt</small>"}</button>`; }).join("")}</div>`,
     ((n) => next(n > 1 ? `Weiter mit ${n} Einträgen` : "Weiter", d.busy))(d.parts.filter((p) => p.length).length)],
@@ -744,17 +758,17 @@ const FLOW = {
       <label for="f-text">${d.by !== "manuell" && d.photos.length ? "Erkannter Text" : "Text"}</label><textarea id="f-text" rows="7" maxlength="60000">${h(d.text)}</textarea>${d.by !== "manuell" && d.photos.length && d.text ? '<div class="btns" style="margin-bottom:4px"><button class="btn sm" data-act="fClear">Erkannten Text verwerfen</button></div>' : ""}
       ${!d.part && blocksOf(d.text).length > 1 ? (findRecipe(blocksOf(d.text)) ? `<div class="card pad alert" style="margin-top:12px"><b>Hier steckt auch ein Rezept drin 📖</b><p>Du kannst es als eigenen Eintrag ablegen, mit eigenen Themen.</p><div class="btns"><button class="btn sm pri" data-act="fSplitText">In Einträge aufteilen</button></div></div>` : `<div class="btns" style="margin-bottom:4px"><button class="btn sm" data-act="fSplitText">✂️ In mehrere Einträge aufteilen</button></div>`) : ""}
       ${sample ? `<div class="btns" style="margin-bottom:4px"><button class="btn sm" data-act="fSum">Mit KI zusammenfassen und zuordnen</button></div>` : ""}
-      <label for="f-a1">Abstract 1: Worum es geht</label><textarea id="f-a1" data-grow rows="3" maxlength="700">${h(d.a1)}</textarea><label for="f-a2">Abstract 2: Was du mitnimmst</label><textarea id="f-a2" data-grow rows="3" maxlength="700">${h(d.a2)}</textarea>`, next()],
+      <label for="f-a1">Worum es geht</label><textarea id="f-a1" data-grow rows="3" maxlength="700">${h(d.a1)}</textarea><label for="f-a2">Was du mitnimmst</label><textarea id="f-a2" data-grow rows="3" maxlength="700">${h(d.a2)}</textarea>`, next()],
   thema: (d) => {
     return [`<h1>Wohin gehört das? 🗂️</h1><p class="mute" style="margin-top:6px">${d.suggested ? `Vorschlag${d.by === "auto" ? " aus dem Text" : " der KI"}: ${h(d.suggested)}. ` : ""}Tippe alle Themen an, die passen.</p>
-      ${sample && (!d.suggested || d.by === "auto") && (d.text || d.title) ? `<div class="btns"><button class="btn sm" data-act="fSuggest" ${d.busy ? "disabled" : ""}>${d.busy ? "Überlegt …" : "Von KI zuordnen lassen"}</button></div>` : ""}${picker(d)}`,
+      ${sample && (!d.suggested || d.by === "auto") && (d.text || d.title) ? `<div class="btns"><button class="btn sm" data-act="fSuggest" ${d.busy ? "disabled" : ""}>${d.busy ? "Überlegt …" : "Von der KI zuordnen lassen"}</button></div>` : ""}${picker(d)}`,
       next(d.topics.length ? "Weiter" : "Später zuordnen", d.busy)];
   },
   behalten: (d) => {
     const opts = d.manual && !d.photos.length ? [[1, 0, "📄", "Papier behalten", "Der Zettel bleibt bei dir"], [0, 0, "💾", "Nur Text", "Das Papier kann weg"]]
       : [[0, 1, "🖼️", d.photos.length > 1 ? "Bilder behalten" : "Bild behalten", "Das Papier kann weg"], [1, 0, "📄", "Original behalten", "Fotos werden nicht gespeichert"], [1, 1, "🗃️", "Beides", "Papier und " + (d.photos.length > 1 ? "Bilder" : "Bild")], [0, 0, "💾", "Nur Text", "Weder Papier noch Bild"]];
-    return [`<h1>Was willst du behalten? 📥</h1><p class="mute" style="margin-top:6px">Text und Abstract bleiben immer in der App.</p><div class="tiles">${opts.map(([p, f, e, b, s]) => `<button class="opt" aria-pressed="${d.keepPaper === !!p && (d.keepPhotos && !!d.photos.length) === !!f}" data-act="fKeep" data-v="${p}${f}" ${f && !assets ? "disabled" : ""}><big>${e}</big><b>${b}</b><small>${s}</small></button>`).join("")}</div>
-      ${!assets && d.photos.length ? '<p class="mute" style="margin-top:12px">Fotos lassen sich in dieser Ansicht nicht speichern.</p>' : ""}${d.keepPaper ? `<label for="f-place">Wo liegt das Papier?</label><input id="f-place" value="${h(d.place)}" maxlength="80" placeholder="z.B. Ordner Küche">` : ""}`, next()];
+    return [`<h1>Was willst du behalten? 📥</h1><p class="mute" style="margin-top:6px">Text und Zusammenfassung bleiben immer in der App.</p><div class="tiles">${opts.map(([p, f, e, b, s]) => `<button class="opt" aria-pressed="${d.keepPaper === !!p && (d.keepPhotos && !!d.photos.length) === !!f}" data-act="fKeep" data-v="${p}${f}" ${f && !assets ? "disabled" : ""}><big>${e}</big><b>${b}</b><small>${s}</small></button>`).join("")}</div>
+      ${!assets && d.photos.length ? '<p class="mute" style="margin-top:12px">Fotos lassen sich in dieser Ansicht nicht speichern.</p>' : ""}${d.keepPaper ? `<label for="f-place">Wo liegt das Papier?</label><input id="f-place" value="${h(d.place)}" maxlength="80" placeholder="z. B. Ordner Küche">` : ""}`, next()];
   },
   frist: (d) => [`<h1>Wann soll ich nachfragen? ⏰</h1><p class="mute" style="margin-top:6px">Dann entscheidest du, ob der Artikel bleibt oder gelöscht wird.</p><div class="tiles">${TERMS.map(([n, t]) => `<button class="opt" aria-pressed="${d.term === n}" data-act="fTerm" data-v="${n}"><big>${{ 30: "🌙", 90: "🍂", 180: "🌗", 365: "🗓️", 0: "♾️" }[n]}</big><b>${n ? "In " + t.replace("Monate", "Monaten") : t}</b><small>${n ? day(Date.now() + n * DAY) : "Bleibt, bis du ihn löschst"}</small></button>`).join("")}<div class="opt" aria-pressed="${!TERMS.some(([n]) => n === d.term)}" style="border-color:${TERMS.some(([n]) => n === d.term) ? "" : "var(--ink)"}"><label for="f-days" style="margin:0">Eigene Frist in Tagen</label><input id="f-days" type="number" min="1" max="3650" inputmode="numeric" value="${TERMS.some(([n]) => n === d.term) ? "" : d.term}"></div></div>`,
     `<button class="btn pri" data-act="fSave" ${d.busy ? "disabled" : ""}>${d.busy ? "Speichert …" : "Artikel ablegen"}</button>`],
@@ -851,7 +865,7 @@ const ACT = {
   dueList: () => { const due = all().filter(isDue); sheet(sheetHead("Behalten oder löschen?") + lines(due)); },
   hideEx: () => saveSettings({ hideExamples: true }), showEx: () => saveSettings({ hideExamples: false }),
   demo: () => saveSettings({ welcomed: true }),
-  start: () => { if (db && !loaded) return toast("Deine Daten werden noch geladen. Gleich geht es."); openFlow(newDraft(false)); },
+  start: () => { if (db && !loaded) return toast("Deine Daten werden noch geladen. Einen Moment noch."); openFlow(newDraft(false)); },
   resume: () => openFlow(S.draft),
   add: () => {
     const way = (act, e, t, s) => `<button class="card way" data-act="${act}"><span class="tile">${e}</span><span><b>${t}</b><span class="mute">${s}</span></span></button>`;
@@ -967,12 +981,13 @@ const ACT = {
     try { const r = await readWithAI({ text: a.title + "\n\n" + a.text }); S.busy = ""; change(get(a.id), { a1: r.a1, a2: r.a2, tags: a.tags.length ? a.tags : r.tags }); }
     catch (e) { S.busy = ""; render(); toast(aiError(e)); }
   },
-  keepEdit: (b) => { const a = get(b.dataset.id); sheet(`${sheetHead("Papier-Original")}<form data-form="paper" data-id="${h(a.id)}"><label for="ePlace">Wo liegt es?</label><input id="ePlace" value="${h(a.place)}" maxlength="80" placeholder="z.B. Ordner Küche"><div class="btns"><button class="btn pri">Aufbewahrt</button></div></form><div class="btns"><button class="btn" data-act="noPaper" data-id="${h(a.id)}">Nicht mehr vorhanden</button></div>`); },
+  keepEdit: (b) => { const a = get(b.dataset.id); sheet(`${sheetHead("Papier-Original")}<form data-form="paper" data-id="${h(a.id)}"><label for="ePlace">Wo liegt es?</label><input id="ePlace" value="${h(a.place)}" maxlength="80" placeholder="z. B. Ordner Küche"><div class="btns"><button class="btn pri">Aufbewahrt</button></div></form><div class="btns"><button class="btn" data-act="noPaper" data-id="${h(a.id)}">Nicht mehr vorhanden</button></div>`); },
   noPaper: (b) => { change(get(b.dataset.id), { keepPaper: false, place: "" }); closeSheet(); },
-  dropPhotos: (b) => { const a = get(b.dataset.id); sheet(`${sheetHead("Fotos löschen?")}<p>Text, Abstract und Notizen bleiben erhalten. Die Fotos lassen sich nicht wiederherstellen.</p><div class="btns"><button class="btn del" data-act="dropNow" data-id="${h(a.id)}">Fotos löschen</button><button class="btn" data-act="closeSheet">Behalten</button></div>`); },
+  dropPhotos: (b) => { const a = get(b.dataset.id); sheet(`${sheetHead("Fotos löschen?")}<p>Text, Zusammenfassung und Notizen bleiben erhalten. Die Fotos lassen sich nicht wiederherstellen.</p><div class="btns"><button class="btn del" data-act="dropNow" data-id="${h(a.id)}">Fotos löschen</button><button class="btn" data-act="closeSheet">Behalten</button></div>`); },
   dropNow: async (b) => { const a = get(b.dataset.id), old = a.photos; closeSheet(); try { const p = putArticle({ ...a, photos: [] }); render(); await p; old.forEach((id) => assets?.delete(id).catch(() => {})); } catch (e) { failed(e); } },
   ask: (b) => askSheet(get(b.dataset.id)),
   keep: (b) => keepFor(get(b.dataset.id), +b.dataset.v),
+  look: (b) => { look = b.dataset.v; try { localStorage.setItem(LOOK, look); } catch { /* gilt dann bis zum Schliessen */ } applyLook(); render(); },
   dropKey: () => useKey(""),
   askDelete: (b) => deleteSheet(get(b.dataset.id)),
   delete: (b) => { const a = get(b.dataset.id); closeSheet(); if (isDue(a)) S.cleaned = true; removeArticle(a); },
