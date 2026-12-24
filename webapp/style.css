@@ -1,4 +1,4 @@
-/* SIMPX-Tokens, App-Farbe Gelb: --app für Flächen, --line-app und --app-ink für Ringe und Text (Kontrast) */
+/* DAYEZO-Tokens, App-Farbe Gelb: --app für Flächen, --line-app und --app-ink für Ringe und Text (Kontrast) */
 :root{color-scheme:light dark;
 --bg:light-dark(#F7F8FA,#121315);--card:light-dark(#fff,#1C1E21);--ink:light-dark(#16181D,#F2F3F5);--mute:light-dark(#636A76,#9AA0A8);
 --line:light-dark(#E8EAEE,#2A2D31);--open:light-dark(#CDD2D9,#474C53);

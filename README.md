@@ -1,6 +1,6 @@
 # Ausschnitte
 
-Web-App, um Zeitungsartikel und Notizen zu fotografieren, nach Themen zu ordnen und nach einer Frist wieder loszuwerden. Teil der SIMPX-Familie, App-Farbe Gelb.
+Web-App, um Zeitungsartikel und Notizen zu fotografieren, nach Themen zu ordnen und nach einer Frist wieder loszuwerden. Teil der DAYEZO-Familie, App-Farbe Gelb.
 
 - **Web-App (installierbar):** https://paci1-fun.github.io/ausschnitte/ – wird bei jedem Push auf `main` automatisch aktualisiert
 - **Claude-Version (mit KI):** https://claude.ai/artifact/NF285DSF7ipoQFKKyeMaoQ (privat)
