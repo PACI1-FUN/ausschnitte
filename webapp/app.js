@@ -287,7 +287,7 @@ const viewWelcome = () => `<div class="welcome">
   <p>Fotografiere Artikel und Notizen. Die App liest den Text, fasst ihn zusammen und legt ihn beim richtigen Thema ab.</p>
   <div class="chips wrap"><span class="pill">Text wird erkannt</span><span class="pill">Nach Themen geordnet</span><span class="pill">Räumt mit dir auf</span></div>
   <button class="btn pri" data-act="start">Ersten Artikel fotografieren</button>
-  <button class="btn" data-act="demo">Mit Beispiel ansehen</button>
+  <button class="btn" data-act="demo">Mit Beispiel ansehen</button>${LOKAL ? '\n  <button class="btn" data-act="backupLoad">Sicherung laden</button>' : ""}
   <p class="foot-note" style="margin:0">${SHORT} <button class="link" style="display:inline;padding:0" data-act="help" data-v="privacy">Hinweise zum Datenschutz</button></p></div>`;
 
 // ---------- Hinweise und Hilfe ----------
@@ -300,10 +300,11 @@ const ALERT = `<h2>Bitte beachten: Datenschutz</h2><p>${LOKAL
 const help = (title, items, open) => `<details class="card" ${open ? "open" : ""}><summary>${title}</summary><ul>${items.filter(Boolean).map((t) => `<li>${t}</li>`).join("")}</ul></details>`;
 const PRIVACY = [
   LOKAL ? "<b>Speicherort:</b> Alles liegt nur in diesem Browser auf diesem Gerät. Es gibt kein Konto, keine Werbung und keine Auswertung." : "<b>Speicherort:</b> Artikel und Notizen liegen in deinem Claude-Konto und sind nur für dich sichtbar.",
-  LOKAL && "<b>Datenverlust:</b> Löschst du die Browserdaten, ist alles weg. Safari kann Daten auch von sich aus löschen, wenn du die Seite länger nicht öffnest. Lege die App deshalb über Teilen → Zum Home-Bildschirm ab und nutze sie nur dort. Safari und Home-Bildschirm haben getrennte Ablagen. Eine Sicherungskopie gibt es nicht.",
+  LOKAL && "<b>Datenverlust:</b> Löschst du die Browserdaten, ist alles weg. Safari kann Daten auch von sich aus löschen, wenn du die Seite länger nicht öffnest. Lege die App deshalb über Teilen → Zum Home-Bildschirm ab und nutze sie nur dort. Safari und Home-Bildschirm haben getrennte Ablagen. Speichere unter «Mehr» regelmässig eine Sicherung.",
   LOKAL && "<b>Verbindungen:</b> Die App wird von GitHub Pages geladen. GitHub sieht dabei wie jeder Webserver deine IP-Adresse, aber nie deine Artikel oder Fotos.",
   LOKAL ? "<b>Texterkennung:</b> Sie läuft auf deinem Gerät. Fotos werden dafür nicht verschickt." : "<b>KI:</b> Für Texterkennung, Zusammenfassung, Zuordnung und Zusammenhänge gehen Fotos oder Texte an Claude, aber nur, wenn du darauf tippst.",
   LOKAL && "<b>KI:</b> Mit eigenem API-Schlüssel gehen Fotos, Texte und bei der Mustersuche auch deine Notizen an Anthropic. Ohne Schlüssel passiert das nie. Der Schlüssel liegt unverschlüsselt in diesem Browser.",
+  LOKAL && "<b>Sicherung:</b> Die Datei enthält alle Artikel, Notizen und Fotos unverschlüsselt. Bewahre sie an einem Ort auf, den nur du öffnen kannst. Dein API-Schlüssel ist nicht darin.",
   "<b>Andere Personen:</b> Achte darauf, dass auf den Fotos keine vertraulichen Angaben über andere stehen.",
   "<b>Löschen:</b> Ein gelöschter Artikel wird mit seinen Fotos und Notizen entfernt. Nach wenigen Sekunden lässt sich das nicht mehr rückgängig machen.",
 ];
@@ -575,11 +576,96 @@ const viewMore = () => `${head("Mehr ⚙️")}
   ${sec("Persönlich")}<section class="card pad"><label for="name" style="margin-top:0">Wie heisst du?</label><input id="name" value="${h(settings.name)}" maxlength="40" autocomplete="given-name" placeholder="Für die Begrüssung"></section>
   ${sec("Themen")}<section class="card" style="padding:4px 16px">${settings.themes.map((t) => `<button class="set" data-act="editTheme" data-v="${h(t.id)}"><span><b>${h(t.emoji + " " + t.name)}</b><span class="mute">${h(t.subs.join(", ") || "Keine Unterthemen")}</span></span><span class="mute">Ändern</span></button>`).join("")}</section>
   <div class="btns"><button class="btn sm" data-act="editTheme" data-v="">Neues Thema</button>${!mine.size && settings.hideExamples ? '<button class="btn sm" data-act="showEx">Beispiele zeigen</button>' : ""}</div>
+  ${LOKAL ? `${sec("Sicherung")}<section class="card pad"><p class="mute">Deine Artikel liegen nur auf diesem Gerät. Speichere sie ab und zu als Datei, samt Notizen und Fotos. ${settings.backupAt ? `Letzte Sicherung: ${day(settings.backupAt)}.` : "Du hast noch keine Sicherung gespeichert."}</p>
+    <div class="btns"><button class="btn sm pri" data-act="backupSave" ${mine.size ? "" : "disabled"}>Sicherung speichern</button><button class="btn sm" data-act="backupLoad">Sicherung laden</button></div></section>` : ""}
   ${sec("Gut zu wissen")}<section class="card pad">${LOKAL ? `<p class="mute">${SHORT}</p><div class="btns"><button class="btn sm" data-act="help" data-v="privacy">Datenschutz und Hilfe</button></div></section>
   <details class="card" style="margin-top:20px;padding:4px 16px"><summary>Erweitert</summary><form data-form="key" style="padding-bottom:16px"><p class="mute">Mit einem eigenen Claude-API-Schlüssel liest die KI Fotos genauer, schreibt beide Teile der Zusammenfassung, ordnet zu und sucht Zusammenhänge. Fotos und Texte gehen dafür an Anthropic, und die Kosten laufen über dein API-Konto. Der Schlüssel bleibt in diesem Browser.</p>
     <label for="apiKey">API-Schlüssel</label><input id="apiKey" type="password" autocomplete="off" placeholder="${LOKAL.hasKey() ? "Gespeichert" : "sk-ant-…"}"><label class="ok"><input type="checkbox" id="apiOk" required><span>Ich bin einverstanden, dass Fotos, Texte und Notizen für die KI an Anthropic gehen.</span></label><div class="btns"><button class="btn sm pri">Speichern</button>${LOKAL.hasKey() ? '<button type="button" class="btn sm" data-act="dropKey">Entfernen</button>' : ""}</div></form></details>` : `<p class="mute">${SHORT}</p><div class="btns"><button class="btn sm" data-act="help" data-v="privacy">Datenschutz und Hilfe</button></div></section>`}
   ${sec("Darstellung")}<div class="seg" role="group" aria-label="Darstellung">${[["light", "☀️ Hell"], ["dark", "🌙 Dunkel"], ["auto", "Wie das Gerät"]].map(([k, t]) => `<button data-act="look" data-v="${k}" aria-pressed="${look === k}">${t}</button>`).join("")}</div>`;
 const termChips = (val, act) => TERMS.map(([d, t]) => chip(t, val === d, act, d)).join("") + chip(TERMS.some(([d]) => d === val) ? "Eigene Frist" : `${val} Tage`, !TERMS.some(([d]) => d === val), act, "own");
+
+// ---------- Sicherung ----------
+// Aufbau der Datei: eine Kopfzeile mit der Länge des JSON-Teils, dann der JSON-Teil, dann die Fotos hintereinander
+const BACKUP = "AUSSCHNITTE-SICHERUNG";
+let backupFile = null, backupData = null;
+const megabytes = (n) => (n < 1e5 ? "weniger als 0.1" : (n / 1e6).toFixed(n < 1e7 ? 1 : 0)) + " MB";
+async function buildBackup() {
+  const articles = [...mine.values()], blobs = await LOKAL.photoBlobs(articles.flatMap((a) => a.photos)), list = [...blobs];
+  const { noticeSeen, welcomed, backupAt, ...own } = settings;
+  const json = new Blob([JSON.stringify({ saved: Date.now(), settings: own, articles, photos: list.map(([id, b]) => ({ id, size: b.size, type: b.type })) })]);
+  const d = new Date(), stamp = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+  return { articles: articles.length, photos: list.length, file: new File([`${BACKUP} 1 ${json.size}\n`, json, ...list.map(([, b]) => b)], `Ausschnitte-Sicherung-${stamp}.ausschnitte`, { type: "application/octet-stream" }) };
+}
+function download(file) {
+  const url = URL.createObjectURL(file), a = Object.assign(document.createElement("a"), { href: url, download: file.name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+const asText = (v, max = 1e6) => (typeof v === "string" ? v.slice(0, max) : "");
+const asTexts = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+const asNumber = (v, or) => (Number.isFinite(v) ? v : or);
+const plainId = (v) => typeof v === "string" && /^[\w-]{1,80}$/.test(v) && v !== "_settings";
+// Nur bekannte Felder in der erwarteten Form übernehmen
+function cleanArticle(v, hasPhoto) {
+  const a = upgradeArticle(v);
+  return {
+    type: "article", id: a.id, kind: asText(a.kind, 40) || "Artikel", title: asText(a.title) || "Ohne Titel", source: asText(a.source), date: asText(a.date), a1: asText(a.a1), a2: asText(a.a2), text: asText(a.text), tags: asTexts(a.tags), emoji: asText(a.emoji, 16),
+    topics: (Array.isArray(a.topics) ? a.topics : []).filter((x) => plainId(x?.theme)).map((x) => ({ theme: x.theme, subs: asTexts(x.subs) })), by: asText(a.by, 40),
+    notes: (Array.isArray(a.notes) ? a.notes : []).filter((n) => plainId(n?.id) && asText(n.t)).map((n) => ({ id: n.id, t: n.t, at: asNumber(n.at, Date.now()) })), photos: asTexts(a.photos).filter(hasPhoto),
+    keepPaper: !!a.keepPaper, place: asText(a.place), created: asNumber(a.created, Date.now()), every: asNumber(a.every, 90), reviewAt: asNumber(a.reviewAt, null), ...(a.pinned ? { pinned: a.pinned === true || asNumber(a.pinned, true) } : {}),
+  };
+}
+async function readBackup(file) {
+  const bad = (message) => Object.assign(new Error(message), { backup: true });
+  const head = (await file.slice(0, 64).text()).match(/^([A-Z-]+) (\d+) (\d+)\n/);
+  if (head?.[1] !== BACKUP) throw bad("Das ist keine Sicherung von Ausschnitte.");
+  if (+head[2] > 1) throw bad("Diese Sicherung stammt aus einer neueren Version. Lade die App neu und versuch es nochmals.");
+  const start = head[0].length, end = start + +head[3];
+  let d;
+  try { d = JSON.parse(await file.slice(start, end).text()); } catch { throw bad("Die Sicherung ist unvollständig oder beschädigt."); }
+  if (!Array.isArray(d?.articles) || !Array.isArray(d.photos)) throw bad("Die Sicherung ist unvollständig oder beschädigt.");
+  const photos = new Map();
+  let at = end;
+  for (const p of d.photos) {
+    if (!plainId(p?.id) || !Number.isSafeInteger(p.size) || p.size < 0) throw bad("Die Sicherung ist unvollständig oder beschädigt.");
+    photos.set(p.id, file.slice(at, (at += p.size), /^image\/[\w.+-]+$/.test(p.type) ? p.type : "image/jpeg"));
+  }
+  if (at !== file.size) throw bad("Die Sicherung ist unvollständig oder beschädigt.");
+  const themes = (Array.isArray(d.settings?.themes) ? d.settings.themes : []).filter((t) => plainId(t?.id) && asText(t.name)).map((t) => ({ id: t.id, name: t.name, emoji: asText(t.emoji, 16), subs: asTexts(t.subs) }));
+  const bundles = Object.fromEntries(Object.entries(d.settings?.bundles || {}).filter(([, b]) => b && typeof b === "object").map(([k, b]) => [k, { ...(asText(b.name) && { name: b.name }), ...(asText(b.emoji) && { emoji: asText(b.emoji, 16) }), ...(b.hidden && { hidden: true }) }]));
+  const articles = d.articles.filter((a) => plainId(a?.id)).map((a) => cleanArticle(a, (id) => photos.has(id) || !!LOKAL.url(id)));
+  return { saved: asNumber(d.saved, file.lastModified), articles, photos, themes, bundles, name: asText(d.settings?.name, 40), term: asNumber(d.settings?.term, 90) };
+}
+const sortedJson = (v) => JSON.stringify(v, (_, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+const differs = (a) => mine.has(a.id) && sortedJson(cleanArticle(mine.get(a.id), () => true)) !== sortedJson(a);
+function loadSheet(d) {
+  const fresh = d.articles.filter((a) => !mine.has(a.id)).length, changed = d.articles.filter(differs).length;
+  sheet(`${sheetHead("Sicherung laden")}<p>Sicherung vom <b>${day(d.saved)}</b> mit ${plural(d.articles.length, "Artikel", "Artikeln")} und ${plural(d.photos.size, "Foto", "Fotos")}.</p>
+  <p class="mute">${fresh ? `${fresh === 1 ? "1 Artikel kommt" : fresh + " Artikel kommen"} dazu. ` : "Alle diese Artikel sind schon in der App. "}${mine.size ? "Es wird nichts gelöscht." : ""}</p>
+  ${changed ? `<label class="ok"><input type="checkbox" id="backupOver"><span>${changed === 1 ? "1 Artikel sieht" : changed + " Artikel sehen"} in der App anders aus als in der Sicherung. Durch die Fassung aus der Sicherung ersetzen.</span></label>` : ""}
+  <div class="btns">${fresh || changed ? '<button class="btn pri" data-act="backupApply">Laden</button>' : ""}<button class="btn" data-act="closeSheet">${fresh || changed ? "Abbrechen" : "Schliessen"}</button></div>`);
+}
+async function applyBackup(d, over) {
+  const first = !mine.size, take = d.articles.filter((a) => !mine.has(a.id) || (over && differs(a)));
+  // In einer leeren App gelten die Themen der Sicherung. Sonst kommen nur Themen dazu, die ihre Artikel brauchen.
+  const themes = structuredClone(first && d.themes.length ? d.themes : settings.themes), ids = new Map();
+  for (const x of take.flatMap((a) => a.topics)) {
+    const t = d.themes.find((o) => o.id === x.theme);
+    let own = themes.find((o) => o.id === x.theme) || (t && themes.find((o) => o.name.toLowerCase() === t.name.toLowerCase()));
+    if (!own && t) themes.push((own = { ...t, subs: [] }));
+    if (!own) continue;
+    ids.set(x.theme, own.id);
+    x.subs.forEach((s) => own.subs.includes(s) || own.subs.push(s));
+  }
+  const articles = take.map((a) => ({ ...a, topics: a.topics.filter((x) => ids.has(x.theme)).map((x) => ({ ...x, theme: ids.get(x.theme) })) }));
+  const next = { ...settings, welcomed: true, themes, bundles: { ...d.bundles, ...settings.bundles }, name: settings.name || d.name, term: first ? d.term : settings.term };
+  const used = new Set(articles.flatMap((a) => a.photos));
+  await Promise.allSettled(queue.values());
+  await LOKAL.restore([...d.photos].filter(([id]) => used.has(id)), [...articles.map((a) => [a.id, a]), ["_settings", next]]);
+  articles.forEach((a) => mine.set(a.id, a));
+  settings = next;
+  return articles.length;
+}
 
 // ---------- Detail ----------
 const viewDetail = (a) => `<div class="detail"><div class="bar stay"><button class="ico" data-act="back" aria-label="Zurück">${svg("back")}</button><span style="flex:1"></span><button class="btn sm pri" data-act="editArticle" data-id="${h(a.id)}">✏️ Bearbeiten</button></div>
@@ -1006,6 +1092,40 @@ async function useKey(key) {
   canImages = sample ? (await sample.limits()).images.maxCount : 0;
   render(); toast(key ? "Schlüssel gespeichert. Die KI ist jetzt an." : "Schlüssel entfernt.");
 }
+Object.assign(ACT, {
+  backupSave: async () => {
+    if (!loaded) return toast("Deine Daten werden noch geladen. Einen Moment noch.");
+    try { backupFile = await buildBackup(); } catch { return toast("Die Sicherung konnte nicht erstellt werden. Versuch es nochmals."); }
+    sheet(`${sheetHead("Sicherung speichern")}<p>${plural(backupFile.articles, "Artikel", "Artikel")} und ${plural(backupFile.photos, "Foto", "Fotos")}, ${megabytes(backupFile.file.size)}.</p>
+    <p class="mute">Lege die Datei an einem Ort ab, den nur du öffnen kannst, zum Beispiel in iCloud Drive. Sie ist nicht verschlüsselt.</p><div class="btns"><button class="btn pri" data-act="backupStore">Datei speichern</button></div>`);
+  },
+  // Auf Handy und Tablet öffnet sich das Teilen-Menü mit «In Dateien sichern», am Computer ein normaler Download
+  backupStore: async () => {
+    const { file } = backupFile;
+    let done = false;
+    if (navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); done = true; } catch (e) { if (e.name === "AbortError") return; }
+    }
+    if (!done) download(file);
+    closeSheet(); saveSettings({ backupAt: Date.now() });
+    toast(done ? "Sicherung gespeichert." : "Sicherung in den Downloads gespeichert.");
+  },
+  backupLoad: () => { if (!loaded) return toast("Deine Daten werden noch geladen. Einen Moment noch."); $("#backup").click(); },
+  backupApply: async (b) => {
+    const over = !!$("#backupOver")?.checked;
+    b.disabled = true; b.textContent = "Lädt …";
+    try {
+      const n = await applyBackup(backupData, over);
+      backupData = null; closeSheet(); render(); toast(`${plural(n, "Artikel", "Artikel")} geladen.`);
+    } catch (e) { closeSheet(); toast(e?.code === "quota_exceeded" ? "Der Speicher auf diesem Gerät reicht nicht. Es wurde nichts geändert." : "Das Laden hat nicht geklappt. Es wurde nichts geändert.", null, null, 7000); }
+  },
+});
+$("#backup")?.addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try { loadSheet((backupData = await readBackup(file))); } catch (x) { toast(x?.backup ? x.message : "Die Datei konnte nicht gelesen werden.", null, null, 7000); }
+});
 const FORM = {
   key: () => { const k = $("#apiKey").value.trim(); if (!k.startsWith("sk-ant-")) return toast("Ein Schlüssel beginnt mit sk-ant-."); $("#apiKey").blur(); useKey(k); },
   keepOwn: (f) => keepFor(get(f.dataset.id), +$("#ownDays").value),

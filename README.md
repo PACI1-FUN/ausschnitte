@@ -16,6 +16,7 @@ Web-App, um Zeitungsartikel und Notizen zu fotografieren, nach Themen zu ordnen 
 - **Muster:** Schwerpunkte, wiederkehrende Schlagworte, wachsende Themen
 - **Aufräumen:** Frage «Behalten oder löschen?» nach einer Frist, allgemein oder pro Artikel einstellbar
 - **Notizen** zu jedem Artikel
+- **Sicherung (nur Web-App):** unter **Mehr** alle Artikel mit Notizen, Fotos und Themen als Datei speichern und wieder laden, auch auf einem anderen Gerät
 - **Darstellung:** hell, dunkel oder wie das Gerät, ganz unten unter **Mehr**
 
 ## Datenschutz
@@ -33,6 +34,10 @@ Die Web-App speichert alles unverschlüsselt im Browser und verschickt nichts, s
 | Zusammenhänge im Inhalt | mit eigenem Schlüssel | ja |
 
 Unter **Mehr → Erweitert** lässt sich in der Web-App ein eigener Claude-API-Schlüssel eintragen. Er bleibt im Browser (`localStorage`). Fotos und Texte gehen dann direkt an Anthropic, die Kosten laufen über das eigene API-Konto. Verwendet wird `claude-opus-5-6`, das 30 Tage Datenaufbewahrung bei Anthropic voraussetzt.
+
+## Sicherungsdatei
+
+`Ausschnitte-Sicherung-JJJJ-MM-TT.ausschnitte`, unverschlüsselt, ohne API-Schlüssel. Aufbau: Kopfzeile `AUSSCHNITTE-SICHERUNG 1 <Länge>`, dann so viele Bytes JSON (Artikel, Einstellungen, Fotoliste mit Grösse), dann die Fotos in dieser Reihenfolge. Beim Laden kommen fehlende Artikel dazu. Vorhandene werden nur auf Wunsch ersetzt, gelöscht wird nie etwas.
 
 ## Texterkennung
 

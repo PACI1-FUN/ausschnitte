@@ -45,10 +45,13 @@ window.LOKAL = window.claude?.use ? null : (() => {
     rows.forEach(([id, blob]) => used.has(id) && urls.set(id, URL.createObjectURL(blob)));
   }).catch(() => {});
   const assets = {
-    upload: async (blob) => {
-      const id = crypto.randomUUID();
+    put: async (id, blob) => {
       await tx("fotos", "readwrite", (s) => s.put(blob, id));
       urls.set(id, URL.createObjectURL(blob));
+    },
+    upload: async (blob) => {
+      const id = crypto.randomUUID();
+      await assets.put(id, blob);
       return { id };
     },
     delete: async (id) => {
@@ -56,6 +59,28 @@ window.LOKAL = window.claude?.use ? null : (() => {
       URL.revokeObjectURL(urls.get(id)); urls.delete(id);
     },
   };
+
+  // ---------- Sicherung ----------
+  async function photoBlobs(ids) {
+    const want = new Set(ids);
+    return new Map((await all("fotos")).filter(([id]) => want.has(id)));
+  }
+  // Erst die Fotos, dann alle Artikel auf einmal. Klappt etwas nicht, bleibt alles beim Alten.
+  async function restore(photos, docs) {
+    const added = [];
+    try {
+      for (const [id, part] of photos) {
+        if (urls.has(id)) continue;
+        const blob = new Blob([await part.arrayBuffer()], { type: part.type });
+        await assets.put(id, blob);
+        added.push(id);
+      }
+      await tx("docs", "readwrite", (s) => docs.forEach(([id, v]) => s.put(v, id)));
+    } catch (e) {
+      for (const id of added) await assets.delete(id).catch(() => {});
+      throw e;
+    }
+  }
 
   const script = (src) => new Promise((ok, no) => {
     if (document.querySelector(`script[src="${src}"]`)?.dataset.ok) return ok();
@@ -242,7 +267,7 @@ window.LOKAL = window.claude?.use ? null : (() => {
   return {
     use: async (name) => { if (name === "db") await photosReady; return caps[name]?.() ?? null; },
     url: (id) => urls.get(id) || "",
-    ocr,
+    ocr, photoBlobs, restore,
     hasKey: () => !!readKey(),
     setKey: (k) => { try { k ? localStorage.setItem(KEY, k) : localStorage.removeItem(KEY); return true; } catch { return false; } },
   };
