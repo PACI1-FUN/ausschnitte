@@ -17,7 +17,7 @@ for name, size in [("icon-512.png", 512), ("icon-192.png", 192), ("apple-touch-i
     icon.resize((size, size), Image.LANCZOS).save(APP / name)
 
 manifest = {
-    "name": "Ausschnitte", "short_name": "Ausschnitte", "lang": "de-CH",
+    "name": "DAYEZO Ausschnitte", "short_name": "Ausschnitte", "lang": "de-CH",
     "description": "Zeitungsartikel und Notizen fotografieren, ordnen und wieder loswerden.",
     "start_url": "./", "scope": "./", "display": "standalone",
     "background_color": "#121315", "theme_color": "#F7F8FA",

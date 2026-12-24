@@ -281,7 +281,7 @@ function render() {
 $("#view").addEventListener("focusout", () => setTimeout(() => render.dirty && render(), 300));
 
 const viewWelcome = () => `<div class="welcome">
-  <div class="mark"><svg viewBox="0 0 100 100" width="22" aria-hidden="true"><g fill="none" stroke-width="10">${ringArcs()}<path d="M32 51l13 13 24-27" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></g></svg>SIMPX Ausschnitte</div>
+  <div class="mark"><svg viewBox="0 0 100 100" width="22" aria-hidden="true"><g fill="none" stroke-width="10">${ringArcs()}<path d="M32 51l13 13 24-27" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></g></svg>DAYEZO Ausschnitte</div>
   <div class="pic">${ART.slice(ART.indexOf("</svg>") + 6).replace('class="art" ', "").replace('viewBox="0 0 390 132" preserveAspectRatio="xMidYMax slice"', 'viewBox="20 -14 350 146" preserveAspectRatio="xMidYMax meet"')}</div>
   <h1>Dein Zeitungsstapel, endlich sortiert 📰</h1>
   <p>Fotografiere Artikel und Notizen. Die App liest den Text, fasst ihn zusammen und legt ihn beim richtigen Thema ab.</p>
@@ -569,6 +569,7 @@ ${items.map((a, i) => `${i}. ${a.title}. ${a.a1.slice(0, 300) || a.text.slice(0,
 
 // ---------- Mehr ----------
 const viewMore = () => `${head("Mehr ⚙️")}
+  <p class="mute" style="margin:2px 0 14px">DAYEZO Ausschnitte</p>
   ${sec("Aufräumen")}<section class="card pad"><b>Wann soll die App nachfragen?</b><p class="mute">Gilt für neue Artikel. Bei jedem Artikel kannst du die Frist einzeln ändern. Die Frage erscheint, wenn du die App öffnest.</p>
     <div class="chips wrap" style="margin-top:8px">${termChips(settings.term, "defTerm")}</div></section>
   ${sec("Persönlich")}<section class="card pad"><label for="name" style="margin-top:0">Wie heisst du?</label><input id="name" value="${h(settings.name)}" maxlength="40" autocomplete="given-name" placeholder="Für die Begrüssung"></section>
