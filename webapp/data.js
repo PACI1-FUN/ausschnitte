@@ -9,7 +9,30 @@ const START_THEMES = [
   { id: "reisen", name: "Reisen", emoji: "🧳", subs: ["Schweiz", "Städte", "Natur"] },
   { id: "wohnen", name: "Wohnen", emoji: "🏡", subs: ["Garten", "Einrichten", "Energie"] },
   { id: "kultur", name: "Kultur", emoji: "🎭", subs: ["Bücher", "Film", "Musik"] },
+  { id: "politik", name: "Politik", emoji: "🏛️", subs: ["Schweiz", "International", "Wahlen"] },
+  { id: "gesetze", name: "Gesetze", emoji: "⚖️", subs: ["Arbeit", "Miete", "Familie"] },
+  { id: "erziehung", name: "Erziehung", emoji: "👨‍👩‍👧", subs: ["Schule", "Medien", "Alltag"] },
+  { id: "saeugling", name: "Säugling", emoji: "👶", subs: ["Schlaf", "Ernährung", "Pflege"] },
+  { id: "kind", name: "Kind", emoji: "🧒", subs: ["Spielen", "Basteln", "Lernen"] },
+  { id: "jugendliche", name: "Jugendliche", emoji: "🎧", subs: ["Schule", "Berufswahl", "Freizeit"] },
+  { id: "hotels", name: "Hotels", emoji: "🏨", subs: ["Schweiz", "Ausland", "Wellness"] },
+  { id: "auto", name: "Auto", emoji: "🚗", subs: ["Elektroauto", "Unterhalt", "Verkehr"] },
+  { id: "bahn", name: "Bahn", emoji: "🚆", subs: ["Schweiz", "Ausland", "Nachtzug"] },
+  { id: "energie", name: "Energie", emoji: "⚡", subs: ["Solar", "Heizung", "Strom sparen"] },
+  { id: "sport", name: "Sport", emoji: "🏅", subs: ["Fussball", "Eishockey", "Tennis", "Ski", "Rugby", "Darts", "Snooker", "Segeln", "Klettern", "Leichtathletik"] },
 ];
+// Diese Themen kamen mit der Bibliothek dazu. Wer die App schon nutzt, bekommt sie einmal ergänzt.
+const LIBRARY = ["politik", "gesetze", "erziehung", "saeugling", "kind", "jugendliche", "hotels", "auto", "bahn", "energie", "sport"];
+// Emoji für Unterthemen und Wörter, bei denen die Suche nichts oder etwas Unpassendes findet (alles klein, ss statt ß)
+const OWN_EMOJI = {
+  fussball: "⚽", eishockey: "🏒", tennis: "🎾", ski: "⛷️", rugby: "🏉", darts: "🎯", snooker: "🎱", segeln: "⛵", klettern: "🧗", leichtathletik: "🏃",
+  strategie: "🧭", finanzen: "💰", team: "🤝", "frühstück": "🥐", vorspeisen: "🥗", hauptgerichte: "🍽️", desserts: "🍰", drinks: "🍹", backen: "🥖", techniken: "🔪", grundlagen: "🧂",
+  schlaf: "😴", bewegung: "🤸", "ernährung": "🥦", schweiz: "🇨🇭", "städte": "🏙️", natur: "🏞️", garten: "🪴", einrichten: "🛋️", energie: "⚡", "bücher": "📚", film: "🎬", musik: "🎵",
+  international: "🌍", wahlen: "🗳️", arbeit: "🧑‍💼", miete: "🔑", familie: "👪", schule: "🏫", medien: "📱", alltag: "🗓️", pflege: "🧴", spielen: "🧩", basteln: "✂️", lernen: "✏️", berufswahl: "🧑‍🔧", freizeit: "🛹",
+  ausland: "🌍", wellness: "🧖", elektroauto: "🔌", unterhalt: "🔧", verkehr: "🚦", nachtzug: "🌙", solar: "☀️", heizung: "🔥", "strom sparen": "💡",
+  tiere: "🐾", haustiere: "🐾", geschichte: "📜", mode: "👗", fotografie: "📷", technik: "⚙️", versicherung: "🛡️", versicherungen: "🛡️", steuern: "🧾", immobilien: "🏘️", klima: "🌡️", umwelt: "🌱", velo: "🚲", wetter: "⛅", fischen: "🎣", computer: "💻", wein: "🍷", curling: "🥌", "militär": "🪖", medizin: "💊",
+  astronomie: "🔭", wissenschaft: "🔬", forschung: "🔬", wirtschaft: "📈", "börse": "📈", geld: "💶", kunst: "🎨", literatur: "📚", spiele: "🎲", internet: "🌐", handwerk: "🛠️", feuerwehr: "🚒", polizei: "🚓", pflanzen: "🌿", blumen: "💐", psychologie: "🧠", beruf: "💼", weihnachten: "🎄", ostern: "🐣", wandern: "🥾", kinder: "🧒", senioren: "🧓",
+};
 const TERMS = [[30, "1 Monat"], [90, "3 Monate"], [180, "6 Monate"], [365, "1 Jahr"], [0, "Nie fragen"]];
 const EMOJIS = ["📰", "💼", "🍳", "🧑‍🍳", "📖", "🫀", "🧳", "🏡", "🎭", "💡", "🌱", "💶", "⚽", "🔬", "👨‍👩‍👧", "🚗", "🎁", "🐾"];
 
@@ -55,6 +78,18 @@ const HINTS = {
   reisen: ["reise", "hotel", "ferien", "wander", "flug", "bahnhof", "strand", "ausflug"],
   wohnen: ["wohnung", "möbel", "garten", "pflanze", "heizung", "miete", "küche"],
   kultur: ["roman", "buch", "konzert", "museum", "ausstellung", "theater", "regisseur", "album"],
+  politik: ["bundesrat", "parlament", "nationalrat", "ständerat", "abstimmung", "wahl", "partei", "regierung", "minister", "initiative", "landtag"],
+  gesetze: ["gesetz", "rechtlich", "bundesgericht", "urteil", "verordnung", "klage", "anwalt", "anwält", "vertrag", "paragraf"],
+  erziehung: ["erzieh", "eltern", "mutter", "mütter", "vater", "väter"],
+  saeugling: ["säugling", "baby", "stillen", "windel", "neugeboren", "hebamme"],
+  kind: ["kinder", "kindes", "kita", "kindergarten", "spielzeug"],
+  jugendliche: ["jugend", "teenager", "pubertät", "lehrling", "lehrstelle"],
+  hotels: ["hotelzimmer", "übernacht", "gäste", "suite"],
+  auto: ["autos", "fahrzeug", "wagen", "motor", "autobahn", "tanken", "elektroauto"],
+  bahn: ["bahnhof", "bahnen", "zug", "züge", "sbb", "lokomotive", "gleis", "nachtzug", "fahrplan"],
+  energie: ["strom", "solar", "photovoltaik", "kraftwerk", "wärmepumpe", "heizung", "windkraft"],
+  sport: ["sportler", "spieler", "trainer", "mannschaft", "meisterschaft", "turnier", "liga", "saison", "sieg", "match", "olympi"],
+  Fussball: ["tor", "tore", "goalie", "stürmer", "elfmeter", "penalty"], Eishockey: ["puck", "hockey"], Tennis: ["aufschlag", "racket"], Ski: ["skifahr", "skirennen", "slalom", "piste"], Segeln: ["segel", "regatta"], Klettern: ["kletter"], Leichtathletik: ["sprint", "marathon", "hochsprung", "weitsprung"],
   Finanzen: ["börse", "aktie", "umsatz", "gewinn"], Team: ["mitarbeit", "sitzung"],
   Backen: ["backofen", "backen", "mehl", "teig"], "Ernährung": ["ballaststoff", "eiweiss", "vitamin", "ernährung"],
   "Frühstück": ["müesli", "haferflocken", "brötchen"], Desserts: ["kuchen", "torte", "schokolade", "glace", "dessert"], Drinks: ["cocktail", "sirup", "limonade", "wein"], Hauptgerichte: ["braten", "eintopf", "pasta", "sauce"],

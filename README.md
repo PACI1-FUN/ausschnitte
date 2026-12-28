@@ -7,8 +7,11 @@ Web-App, um Zeitungsartikel und Notizen zu fotografieren, nach Themen zu ordnen 
 
 ## Funktionen
 
-- **Aufnehmen:** Fotos (bis 6 pro Artikel) oder Text, Texterkennung freiwillig. Bei mehreren Fotos fragt die App, ob es ein Artikel ist oder mehrere sind
-- **Ordnen:** mehrere Themen und Unterthemen pro Artikel, von Hand oder als Vorschlag
+- **Aufnehmen:** Fotos (bis 6 pro Artikel) oder Text, Texterkennung freiwillig. Fotos lassen sich zuschneiden und drehen, auch später. Mehrere Fotos verteilst du frei auf einen oder mehrere Artikel
+- **Ordnen:** 19 Startthemen, mehrere Themen und Unterthemen pro Artikel, von Hand oder als Vorschlag
+- **Symbole:** Neue Themen bekommen ein passendes Emoji aus dem ganzen Verzeichnis. Gibt es keines, entsteht ein eigenes Symbol aus Buchstaben und Farbe. Mit KI lässt sich eines zeichnen
+- **Nach Emoji sortieren:** unter **Themen** und in jedem Thema
+- **Weiterleiten:** Artikel mit oder ohne Fotos an Mail, SMS, WhatsApp und andere Apps
 - **Aufteilen:** aus einem Text mehrere Einträge machen, zum Beispiel Warenkunde und Rezept. Rezepte erkennt die App selbst
 - **Zusammenfassung in zwei Teilen:** «Worum es geht» und «Was du mitnimmst»
 - **Behalten:** Papier-Original, Bild(er), beides oder nur Text
@@ -47,9 +50,10 @@ Vor dem Lesen gleicht `lokal.js` Schatten aus, richtet schiefe Fotos gerade, ver
 
 - `webapp/` – die fertige Web-App, ohne Build-Schritt lesbar
   - `app.js`, `data.js`, `style.css` – App, Startthemen und Beispiele, Design. Beide Versionen nutzen dieselben Dateien
+  - `emoji.js`, `symbole.js` – Emoji-Verzeichnis mit deutschen Suchwörtern, Suche und eigene Symbole
   - `lokal.js` – Speicher, Texterkennung und API-Zugang ausserhalb von Claude
   - `vendor/` – Tesseract.js 7.0.0 mit deutschen Sprachdaten, Anthropic SDK 1.18.0 (mit esbuild gebündelt)
-- `claude/index.html` – Startseite der Claude-Version, zusammen mit `app.js`, `data.js`, `style.css` und `assets/icon.svg`
+- `claude/index.html` – Startseite der Claude-Version, zusammen mit `app.js`, `data.js`, `emoji.js`, `symbole.js`, `style.css` und `assets/icon.svg`
 - `assets/` – App-Icon hell, dunkel und getönt
 - `tools/build.py` – erneuert Icons, Manifest und Service Worker
 
@@ -62,4 +66,4 @@ python3 -m http.server 8765 -d webapp       # dann http://localhost:8765 öffnen
 
 ## Lizenzen
 
-Schriften Fredoka und Nunito: SIL Open Font License (`webapp/fonts/`). Tesseract.js: Apache 2.0. Anthropic SDK: Apache 2.0.
+Schriften Fredoka und Nunito: SIL Open Font License (`webapp/fonts/`). Tesseract.js: Apache 2.0. Anthropic SDK: Apache 2.0. Emoji-Wörter: emojibase-data 18.0.0 (MIT, Copyright (c) 2017-2019 Miles Johnson) auf Grundlage von Unicode CLDR (Unicode-Lizenz).

@@ -1,6 +1,6 @@
 // Macht die App offline nutzbar. Wird von tools/build.py erzeugt, nicht von Hand ändern.
-const CACHE = "ausschnitte-3da661efd7";
-const CORE = ["./", "app.js", "apple-touch-icon.png", "data.js", "favicon-32.png", "fonts/fonts.css", "fonts/fredoka-latin-600-normal.woff2", "fonts/nunito-latin-600-normal.woff2", "fonts/nunito-latin-800-normal.woff2", "icon-192.png", "icon-512.png", "index.html", "lokal.js", "manifest.webmanifest", "style.css"];
+const CACHE = "ausschnitte-3dc94f6271";
+const CORE = ["./", "app.js", "apple-touch-icon.png", "data.js", "emoji.js", "favicon-32.png", "fonts/fonts.css", "fonts/fredoka-latin-600-normal.woff2", "fonts/nunito-latin-600-normal.woff2", "fonts/nunito-latin-800-normal.woff2", "icon-192.png", "icon-512.png", "index.html", "lokal.js", "manifest.webmanifest", "style.css", "symbole.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));

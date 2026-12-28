@@ -19,10 +19,15 @@ const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>
 // Als normale Webseite übernimmt lokal.js Speicher und Texterkennung, sonst die Claude-Plattform
 const LOKAL = window.LOKAL || null;
 const photoUrl = (id) => (LOKAL ? LOKAL.url(id) : "/_blob/" + encodeURIComponent(id));
+async function photoBlob(id) {
+  const r = await fetch(photoUrl(id));
+  if (!r.ok) throw new Error("Foto nicht erreichbar");
+  return r.blob();
+}
 
 // ---------- Zustand ----------
-const SETTINGS = { type: "settings", welcomed: false, hideExamples: false, name: "", term: 90, noticeSeen: false, kochen: true, rezepte: true, themes: START_THEMES, patterns: null, bundles: {}, abstracts: null };
-const S = { tab: "heute", open: null, edit: null, theme: null, sub: "", bundle: null, moreBundles: false, tq: "", sort: "neu", q: "", limit: 40, draft: null, aiPatterns: null, busy: "" };
+const SETTINGS = { type: "settings", welcomed: false, hideExamples: false, name: "", term: 90, noticeSeen: false, kochen: true, rezepte: true, library: true, themes: START_THEMES, patterns: null, bundles: {}, abstracts: null };
+const S = { tab: "heute", open: null, edit: null, theme: null, sub: "", bundle: null, emo: null, moreBundles: false, tq: "", sort: "neu", q: "", limit: 40, draft: null, aiPatterns: null, busy: "" };
 let settings = structuredClone(SETTINGS);
 let mine = new Map();
 let samples = new Map(EXAMPLES.map((a) => [a.id, structuredClone(a)]));
@@ -57,13 +62,24 @@ function upgradeArticle({ theme, sub, ...a }) {
 }
 // Kochen und Rezepte kamen später dazu: je einmal ergänzen, nach dem Löschen nicht wieder
 function upgradeSettings(v) {
-  const s = { ...structuredClone(SETTINGS), ...structuredClone(v), kochen: true, rezepte: true };
+  const s = { ...structuredClone(SETTINGS), ...structuredClone(v), kochen: true, rezepte: true, library: true };
   for (const [id, after] of [["kochen", "essen"], ["rezepte", "kochen"]]) {
     const add = structuredClone(START_THEMES.find((t) => t.id === id));
     if (!v[id] && !s.themes.some((t) => t.id === id || t.name.toLowerCase() === add.name.toLowerCase()))
       s.themes.splice(s.themes.findIndex((t) => t.id === after) + 1 || s.themes.length, 0, add);
   }
+  if (!v.library) s.themes = withLibrary(s.themes);
   return s;
+}
+// Ergänzt die Themen der Bibliothek. Ein eigenes Thema mit gleichem Namen bleibt und bekommt höchstens Unterthemen dazu.
+function withLibrary(themes) {
+  const out = structuredClone(themes);
+  for (const add of START_THEMES.filter((t) => LIBRARY.includes(t.id))) {
+    const own = out.find((t) => t.id === add.id || same(t.name, add.name));
+    if (!own) out.push(structuredClone(add));
+    else if (add.id === "sport") own.subs.push(...add.subs.filter((x) => !own.subs.some((o) => same(o, x))));
+  }
+  return out;
 }
 
 // ---------- Speichern (pro Dokument eins nach dem anderen) ----------
@@ -194,12 +210,17 @@ function readLocally({ lines, text }) {
   while (from >= 0 && lines[to + 1]?.page === 0 && lines[to + 1].hoch > top * 0.75 && to - from < 3) to++;
   const title = (from < 0 ? lines[0].t : lines.slice(from, to + 1).map((l) => l.t).join(" ").replace(/(\p{L})- (\p{Ll})/gu, "$1$2")).slice(0, 200);
   const rest = text.split("\n\n").filter((p) => !title.includes(p) && p.length > 60).join(" ");
-  return { title, text, a1: (rest.match(/[^.!?]+[.!?]+/g) || []).slice(0, 2).join("").trim().slice(0, 700), tags: keywords(title, text), topics: guessTheme(title + " " + text) };
+  return { title, text, a1: (rest.match(/[^.!?]+[.!?]+/g) || []).slice(0, 2).join("").trim().slice(0, 700), ...tagged(title, text), topics: guessTheme(title + " " + text) };
+}
+// Schlagworte und dazu ein Emoji, wenn eines genau zum wichtigsten Wort passt
+function tagged(title, text) {
+  const tags = keywords(title, text);
+  return { tags, emoji: tags.slice(0, 2).map((t) => findEmoji(t, 1, 70)[0]).find(Boolean) || "" };
 }
 function guessTheme(text) {
   // Treffer nur am Wortanfang, sonst steckt «Teig» in «steigen». Kurze Wörter müssen ganz stimmen.
   const words = text.toLowerCase().match(/\p{L}+/gu) || [];
-  const hits = (list) => list.reduce((n, w) => { const k = w.trim().toLowerCase(); return n + words.filter((x) => (k.length > 3 ? x.startsWith(k) : x === k)).length; }, 0);
+  const hits = (list) => list.reduce((n, w) => { const k = w.trim().toLowerCase(); return n + words.filter((x) => (k.length > 3 && k !== "auto" ? x.startsWith(k) : x === k)).length; }, 0);
   const all = settings.themes.map((t) => ({ t, n: hits([t.name, ...t.subs, ...(HINTS[t.id] || [])]) })).filter((x) => x.n >= 2).sort((a, b) => b.n - a.n);
   return all.filter((x) => x.n >= all[0].n * 0.5).slice(0, 2).map(({ t }) => {
     const sub = t.subs.map((s) => ({ s, n: hits([s, ...(HINTS[s] || [])]) })).sort((a, b) => b.n - a.n)[0];
@@ -216,7 +237,7 @@ function toTopics(list, emoji, onlyKnown) {
     if (!name || (!t && onlyKnown)) continue;
     const s = t?.subs.find((v) => same(v, sub)) || (onlyKnown ? "" : sub);
     const old = out.find((o) => (t ? o.theme === t.id : o.name && same(o.name, name)));
-    if (old) { if (s && !old.subs.includes(s)) old.subs.push(s); } else out.push({ ...(t ? { theme: t.id } : { theme: uid(), name, emoji: emoji || "📰" }), subs: s ? [s] : [] });
+    if (old) { if (s && !old.subs.includes(s)) old.subs.push(s); } else out.push({ ...(t ? { theme: t.id } : { theme: uid(), name, ...(emoji ? { emoji } : symbolFor(name)) }), subs: s ? [s] : [] });
   }
   return out;
 }
@@ -225,7 +246,7 @@ function settle(topics) {
   const themes = structuredClone(settings.themes), out = [];
   for (const x of topics) {
     let t = themes.find((v) => v.id === x.theme || (x.name && same(v.name, x.name)));
-    if (!t && x.name) themes.push((t = { id: x.theme, name: x.name, emoji: x.emoji, subs: [] }));
+    if (!t && x.name) themes.push((t = { id: x.theme, name: x.name, emoji: x.emoji, ...(x.icon && { icon: x.icon }), subs: [] }));
     if (!t) continue;
     x.subs.forEach((s) => t.subs.some((v) => same(v, s)) || t.subs.push(s));
     out.push({ theme: t.id, subs: [...x.subs] });
@@ -234,7 +255,11 @@ function settle(topics) {
 }
 
 // ---------- Bausteine ----------
-const face = (a) => (a.photos?.length ? `<img src="${h(photoUrl(a.photos[0]))}" alt="" loading="lazy">` : h(a.emoji || topicsOf(a)[0]?.t.emoji || "📰"));
+const themeSymbol = (x) => (x.subs.length === 1 && subEmoji(x.subs[0])) || x.t;
+const symbolOf = (a) => { const [x] = topicsOf(a); return mark(a.emoji || (x ? themeSymbol(x) : "📰")); };
+// Name eines Themas mit Symbolen: 🏅 Sport › ⚽ Fussball
+const labelHtml = (x) => `${mark(x.t)} ${h(x.t.name)}${x.subs.length ? " › " + x.subs.map((s) => h(`${subEmoji(s)} ${s}`.trim())).join(", ") : ""}`;
+const face = (a) => (a.photos?.length ? `<img src="${h(photoUrl(a.photos[0]))}" alt="" loading="lazy">` : symbolOf(a));
 const abstract = (a) => a.a1 || a.a2
   ? `<div class="abs">${a.a1 ? `<div><b>Worum es geht</b><p>${h(a.a1)}</p></div>` : ""}${a.a2 ? `<div><b>Was du mitnimmst</b><p>${h(a.a2)}</p></div>` : ""}</div>`
   : `<div class="abs"><p class="mute">Noch keine Zusammenfassung. Tippe, um sie zu ergänzen.</p></div>`;
@@ -306,6 +331,7 @@ const PRIVACY = [
   LOKAL && "<b>KI:</b> Mit eigenem API-Schlüssel gehen Fotos, Texte und bei der Mustersuche auch deine Notizen an Anthropic. Ohne Schlüssel passiert das nie. Der Schlüssel liegt unverschlüsselt in diesem Browser.",
   LOKAL && "<b>Sicherung:</b> Die Datei enthält alle Artikel, Notizen und Fotos unverschlüsselt. Bewahre sie an einem Ort auf, den nur du öffnen kannst. Dein API-Schlüssel ist nicht darin.",
   "<b>Andere Personen:</b> Achte darauf, dass auf den Fotos keine vertraulichen Angaben über andere stehen.",
+  "<b>Weiterleiten:</b> Wenn du einen Artikel weiterleitest, geht er an die App, die du auswählst. Ohne dein Antippen wird nichts verschickt.",
   "<b>Löschen:</b> Ein gelöschter Artikel wird mit seinen Fotos und Notizen entfernt. Nach wenigen Sekunden lässt sich das nicht mehr rückgängig machen.",
 ];
 const ACCURACY = ["Erkannte Texte und Zusammenfassungen können Fehler enthalten. Vergleiche vor allem Zahlen, Mengen und Namen mit dem Original.", "Zusammenfassungen zu Gesundheit, Recht oder Geld ersetzen keine Beratung."];
@@ -332,9 +358,10 @@ const helpSheet = (open) => sheet(`${sheetHead("Hilfe")}<div class="help"><secti
   ${help("Datenschutz im Detail", PRIVACY, open === "privacy")}
   ${help("Genauigkeit der Inhalte", ACCURACY)}
   ${help("Urheberrecht", COPYRIGHT)}
-  ${help("Gute Fotos für die Texterkennung", ["Nimm nur den Artikel ins Bild, ohne die Nachbarartikel.", "Geh nah ran und leg das Papier flach hin.", "Teile lange Artikel auf mehrere Fotos auf und wähle danach «Ein Artikel».", LOKAL && "Gelesen wird gedruckter Text auf Deutsch. Handschrift erkennt die App auf dem Gerät nicht."])}
-  ${help("Artikel bearbeiten und zuordnen", ["Öffne einen Artikel und tippe auf «Bearbeiten» oben rechts oder auf «Themen ändern».", "Steckt in einem Text Verschiedenes, zum Beispiel Wissen über Zwiebeln und ein Rezept, mach daraus mehrere Einträge. Das geht beim Ablegen und auch später unten im Artikel.", "Ein Artikel kann zu mehreren Themen gehören, zum Beispiel Essen und Gesundheit.", "Ein einzelnes Foto löschst du mit dem ✕ auf dem Foto."])}
-  ${help("Überblick bei vielen Artikeln", ["Hefte pro Thema bis zu 5 wichtige Artikel an. Sie stehen dann zuoberst.", "Ein Bündel entsteht von selbst, wenn mindestens 3 Artikel vom Gleichen handeln, zum Beispiel von Zwiebeln. Die App schaut dafür auf Schlagworte und Titel.", "Bündel kannst du umbenennen und ausblenden. Die Artikel bleiben dabei unverändert."])}</div>`);
+  ${help("Gute Fotos für die Texterkennung", ["Nimm nur den Artikel ins Bild, ohne die Nachbarartikel.", "Geh nah ran und leg das Papier flach hin.", "Tippe auf «Zuschneiden», wenn zu viel auf dem Foto ist. Das geht auch später: Tippe im Artikel auf das Foto.", "Mehrere Fotos verteilst du nach dem Aufnehmen frei: Zwei können einen Artikel ergeben und ein drittes einen eigenen.", LOKAL && "Gelesen wird gedruckter Text auf Deutsch. Handschrift erkennt die App auf dem Gerät nicht."])}
+  ${help("Artikel bearbeiten und zuordnen", ["Öffne einen Artikel und tippe auf «Bearbeiten» oben rechts oder auf «Themen ändern».", "Steckt in einem Text Verschiedenes, zum Beispiel Wissen über Zwiebeln und ein Rezept, mach daraus mehrere Einträge. Das geht beim Ablegen und auch später unten im Artikel.", "Ein Artikel kann zu mehreren Themen gehören, zum Beispiel Essen und Gesundheit.", "Ein einzelnes Foto löschst du mit dem ✕ auf dem Foto.", "Ein neues Thema bekommt von selbst ein passendes Emoji. Gibt es keines, entsteht ein eigenes Symbol. Ändern kannst du es beim Thema unter «Bearbeiten»."])}
+  ${help("Weiterleiten", ["Öffne einen Artikel und tippe auf «Weiterleiten». Du wählst, ob Fotos, ganzer Text und Notizen mitgehen.", "Manche Apps übernehmen neben Fotos keinen Text. Kopiere ihn dann mit «Text kopieren»."])}
+  ${help("Überblick bei vielen Artikeln", ["Unter «Themen» sortierst du mit «Nach Emoji» alle Artikel nach ihren Emoji.", "Hefte pro Thema bis zu 5 wichtige Artikel an. Sie stehen dann zuoberst.", "Ein Bündel entsteht von selbst, wenn mindestens 3 Artikel vom Gleichen handeln, zum Beispiel von Zwiebeln. Die App schaut dafür auf Schlagworte und Titel.", "Bündel kannst du umbenennen und ausblenden. Die Artikel bleiben dabei unverändert."])}</div>`);
 
 function viewToday() {
   const items = all(), due = items.filter(isDue);
@@ -360,20 +387,61 @@ const results = () => { const r = all().filter((a) => matches(a, S.q.trim().toLo
 function themeGrid() {
   const items = all(), loose = items.filter((a) => !topicsOf(a).length);
   return `${loose.length ? `<section class="card pad" style="margin-top:16px"><h2>${plural(loose.length, "Artikel", "Artikel")} ohne Thema</h2><p class="mute">${sample ? "Ordne sie selbst zu oder lass die KI vorschlagen." : "Öffne einen Artikel, um ihn zuzuordnen."}</p><div class="btns">${sample ? `<button class="btn sm pri" data-act="sortAI" ${S.busy ? "disabled" : ""}>${S.busy === "sort" ? "Ordnet zu …" : "Mit KI zuordnen"}</button>` : ""}<button class="btn sm" data-act="theme" data-v="-">Ansehen</button></div></section>` : ""}
-  ${sec("Alle Themen", String(settings.themes.length))}<div class="themes">${settings.themes.map((t) => {
-    const n = items.filter((a) => inTheme(a, t.id)).length;
-    return `<button class="card theme" data-act="theme" data-v="${h(t.id)}"><span class="tile">${h(t.emoji)}</span><b>${h(t.name)}</b><small>${n ? plural(n, "Artikel", "Artikel") : "Noch leer"}${t.subs.length ? "<br>" + h(t.subs.slice(0, 3).join(", ")) + (t.subs.length > 3 ? " …" : "") : ""}</small></button>`;
-  }).join("")}<button class="card theme" data-act="editTheme" data-v=""><span class="tile">➕</span><b>Neues Thema</b><small>Mit eigenen Unterthemen</small></button></div>`;
+  <div class="seg" role="group" aria-label="Sortieren" style="margin-top:16px">${[["", "🗂️ Nach Themen"], ["1", "😀 Nach Emoji"]].map(([k, t]) => `<button data-act="byEmoji" data-v="${k}" aria-pressed="${!!settings.byEmoji === !!k}">${t}</button>`).join("")}</div>
+  ${settings.byEmoji ? emojiGrid(items) : themeTiles(items)}`;
+}
+function themeTiles(items) {
+  const counts = new Map(settings.themes.map((t) => [t.id, items.filter((a) => inTheme(a, t.id)).length])), used = settings.themes.filter((t) => counts.get(t.id)), empty = settings.themes.filter((t) => !counts.get(t.id));
+  const tiles = (l) => l.map((t) => {
+    const n = counts.get(t.id);
+    return `<button class="card theme" data-act="theme" data-v="${h(t.id)}"><span class="tile">${mark(t)}</span><b>${h(t.name)}</b><small>${n ? plural(n, "Artikel", "Artikel") : "Noch leer"}${t.subs.length ? "<br>" + h(t.subs.slice(0, 3).join(", ")) + (t.subs.length > 3 ? " …" : "") : ""}</small></button>`;
+  }).join("");
+  const add = `<button class="card theme" data-act="editTheme" data-v=""><span class="tile">➕</span><b>Neues Thema</b><small>Mit eigenem Symbol</small></button>`;
+  return `${used.length ? sec("Deine Themen", String(used.length)) + `<div class="themes">${tiles(used)}${add}</div>` : ""}
+  ${empty.length ? sec(used.length ? "Weitere Themen" : "Alle Themen", String(empty.length)) + `<div class="themes">${tiles(empty)}${used.length ? "" : add}</div>` : ""}`;
+}
+// Ein Artikel steht bei seinem eigenen Emoji und bei denen seiner Themen und Unterthemen
+function symbolsOf(a) {
+  const out = new Map(), add = (key, html, name, rank) => { const old = out.get(key); if (!old || old.rank < rank) out.set(key, { key, html, name, rank }); };
+  if (a.emoji) add(a.emoji, h(a.emoji), "", 0);
+  for (const x of topicsOf(a)) {
+    add(x.t.icon ? "thema:" + x.theme : x.t.emoji || "🏷️", mark(x.t), x.t.name, 2);
+    for (const s of x.subs) if (subEmoji(s)) add(subEmoji(s), h(subEmoji(s)), s, 1);
+  }
+  return [...out.values()];
+}
+function emojiGroups(items) {
+  const by = new Map();
+  for (const a of items) {
+    const list = symbolsOf(a);
+    for (const x of list.length ? list : [{ key: "-", html: "📰", name: "Ohne Emoji", rank: 0 }]) {
+      const g = by.get(x.key) || by.set(x.key, { ...x, l: [] }).get(x.key);
+      if (x.rank > g.rank) { g.rank = x.rank; g.name = x.name; }
+      g.l.push(a);
+    }
+  }
+  return [...by.values()].map((g) => ({ ...g, name: g.name || emojiName(g.key) })).sort((a, b) => (a.key === "-") - (b.key === "-") || b.l.length - a.l.length || a.name.localeCompare(b.name));
+}
+function emojiGrid(items) {
+  const groups = emojiGroups(items);
+  return groups.length ? `${sec("Alle Emoji", String(groups.length))}<div class="bundles">${groups.map((g) => `<button class="card" data-act="emo" data-v="${h(g.key)}"><big>${g.html}</big><b>${h(g.name)}</b><small>${g.l.length} Artikel</small></button>`).join("")}</div>
+  <p class="mute" style="margin-top:12px">Ein Artikel steht bei jedem Emoji, das zu ihm gehört: beim eigenen und bei denen seiner Themen.</p>` : '<div class="empty"><big>😀</big><p>Noch keine Artikel.</p></div>';
+}
+function viewEmoji(g) {
+  const cards = withAbstracts(g.l.length), shown = g.l.slice(0, S.limit);
+  return `<div class="bar stay"><button class="ico" data-act="emoBack" aria-label="Zurück">${svg("back")}</button><h1>${g.html} ${h(g.name)}</h1></div><p class="mute">${g.l.length} Artikel</p>
+  <div class="chips" style="padding-top:12px">${chip("Mit Zusammenfassung", cards, "abstracts", cards ? "" : "1")}</div><div id="list">${cards ? `<div class="grid">${shown.map(card).join("")}</div>` : lines(shown)}</div>${g.l.length > S.limit ? `<div class="btns"><button class="btn" data-act="more">Weitere ${g.l.length - S.limit} zeigen</button></div>` : ""}`;
 }
 function viewThemes() {
+  if (S.emo) { const g = emojiGroups(all()).find((x) => x.key === S.emo); if (g) return viewEmoji(g); S.emo = null; }
   if (S.bundle) { const b = bundleBy(S.bundle); if (b) return viewBundle(b); S.bundle = null; }
   if (S.theme) {
     const t = settings.themes.find((x) => x.id === S.theme);
     if (t || S.theme === "-") {
       const items = themeItems(t);
-      return `<div class="bar"><button class="ico" data-act="theme" data-v="" aria-label="Zurück">${svg("back")}</button><h1>${t ? h(t.emoji + " " + t.name) : "Ohne Thema"}</h1>${t ? `<button class="chip" data-act="editTheme" data-v="${h(t.id)}">Bearbeiten</button>` : ""}</div>
+      return `<div class="bar"><button class="ico" data-act="theme" data-v="" aria-label="Zurück">${svg("back")}</button><h1>${t ? mark(t) + " " + h(t.name) : "Ohne Thema"}</h1>${t ? `<button class="chip" data-act="editTheme" data-v="${h(t.id)}">Bearbeiten</button>` : ""}</div>
       ${items.length > 5 ? `<input id="tq" type="search" placeholder="In ${items.length} Artikeln suchen" aria-label="In diesem Thema suchen" value="${h(S.tq)}" autocomplete="off">` : ""}
-      ${t?.subs.length ? `<div class="chips" style="margin-top:8px">${chip("Alle", !S.sub, "sub", "")}${t.subs.map((s) => chip(`${s} ${items.filter((a) => inTheme(a, t.id, s)).length}`, S.sub === s, "sub", s)).join("")}</div>` : ""}
+      ${t?.subs.length ? `<div class="chips" style="margin-top:8px">${chip("Alle", !S.sub, "sub", "")}${t.subs.map((s) => chip(`${subEmoji(s)} ${s} ${items.filter((a) => inTheme(a, t.id, s)).length}`, S.sub === s, "sub", s)).join("")}</div>` : ""}
       <div id="tbody">${themeBody(items, t)}</div>`;
     }
     S.theme = null;
@@ -449,17 +517,24 @@ const withAbstracts = (n) => settings.abstracts ?? n <= 12;
 const yearOf = (a) => a.date.match(/(?:19|20)\d\d/)?.[0] || String(new Date(a.created).getFullYear());
 const finds = (items, q) => { const w = q.trim().toLowerCase().split(/\s+/); return items.filter((a) => w.every((x) => matches(a, x))); };
 // Liste nach Wahl: mit Zusammenfassung oder kompakt, allenfalls nach Quelle oder Jahr gegliedert
+// Überschrift beim Sortieren nach Emoji: zuerst das Unterthema, dann das eigene Emoji, dann das Thema
+function emojiLine(a) {
+  const x = topicsOf(a).find((o) => o.theme === S.theme), sub = x?.subs.find(subEmoji);
+  if (sub) return `${subEmoji(sub)} ${sub}`;
+  if (a.emoji) return `${a.emoji} ${emojiName(a.emoji)}`;
+  return x ? `${x.t.emoji || ""} ${x.t.name}`.trim() : "Ohne Emoji";
+}
 function sorted(items) {
   const cards = withAbstracts(items.length), show = (l) => (cards ? `<div class="grid">${l.map(card).join("")}</div>` : lines(l));
   const pool = S.sort === "neu" ? items : null;
   const more = (n) => (n > S.limit ? `<div class="btns"><button class="btn" data-act="more">Weitere ${n - S.limit} zeigen</button></div>` : "");
   if (pool) return `<div id="list">${show(pool.slice(0, S.limit))}</div>${more(pool.length)}`;
-  const of = S.sort === "jahr" ? yearOf : (a) => a.source || "Ohne Quelle", groups = new Map();
+  const of = S.sort === "jahr" ? yearOf : S.sort === "emoji" ? emojiLine : (a) => a.source || "Ohne Quelle", groups = new Map();
   items.forEach((a) => groups.set(of(a), [...(groups.get(of(a)) || []), a]));
   const order = [...groups].sort((a, b) => (S.sort === "jahr" ? b[0].localeCompare(a[0]) : (a[0] === "Ohne Quelle") - (b[0] === "Ohne Quelle") || b[1].length - a[1].length));
   return `<div id="list">${order.map(([name, l], i) => `<details class="group" ${i ? "" : "open"}><summary><span>${h(name)} <span class="pill">${l.length}</span></span></summary>${show(l)}</details>`).join("")}</div>`;
 }
-const sortBar = (items) => `<div class="chips">${[["neu", "Neueste"], ["quelle", "Quelle"], ["jahr", "Jahr"]].map(([k, t]) => chip(t, S.sort === k, "sort", k)).join("")}${chip("Mit Zusammenfassung", withAbstracts(items.length), "abstracts", withAbstracts(items.length) ? "" : "1")}</div>`;
+const sortBar = (items) => `<div class="chips">${[["neu", "Neueste"], ["emoji", "Emoji"], ["quelle", "Quelle"], ["jahr", "Jahr"]].map(([k, t]) => chip(t, S.sort === k, "sort", k)).join("")}${chip("Mit Zusammenfassung", withAbstracts(items.length), "abstracts", withAbstracts(items.length) ? "" : "1")}</div>`;
 function bundleTiles(items) {
   const here = new Set(items), hit = allBundles(all()).filter((b) => b.l.filter((a) => here.has(a)).length > 1), list = hit.filter((b) => !b.hidden), gone = hit.length - list.length;
   if (!hit.length) return "";
@@ -470,7 +545,7 @@ function bundleTiles(items) {
 function themeBody(items, t) {
   if (S.tq.trim()) { const r = finds(items, S.tq); return r.length ? sec("Treffer", String(r.length)) + lines(r.slice(0, 100)) + (r.length > 100 ? '<p class="mute" style="margin-top:10px">Das sind die neuesten 100. Gib ein weiteres Wort ein.</p>' : "") : `<div class="empty"><big>🔎</big><p>Nichts gefunden zu «${h(S.tq)}».</p></div>`; }
   const shown = S.sub ? items.filter((a) => inTheme(a, t.id, S.sub)) : items, pins = shown.filter((a) => a.pinned).sort((a, b) => b.pinned - a.pinned);
-  if (!shown.length) return `<div class="empty"><big>${h(t?.emoji || "📰")}</big><p>Hier liegt noch nichts.</p></div>`;
+  if (!shown.length) return `<div class="empty"><big>${mark(t || "📰")}</big><p>Hier liegt noch nichts.</p></div>`;
   return `${pins.length ? sec("Angeheftet 📌", String(pins.length)) + lines(pins) : ""}${bundleTiles(shown)}${sec("Alle Artikel", String(shown.length))}${shown.length > 3 ? sortBar(shown) : ""}${sorted(shown)}`;
 }
 const themeItems = (t) => all().filter((a) => (t ? inTheme(a, t.id) : !topicsOf(a).length));
@@ -497,7 +572,7 @@ function findPatterns(items) {
   const groups = settings.themes.map((t) => ({ t, l: items.filter((a) => inTheme(a, t.id)) })).filter((g) => g.l.length).sort((a, b) => b.l.length - a.l.length);
   const top = groups[0];
   if (top && items.length >= 4 && top.l.length >= 3 && top.l.length > (groups[1]?.l.length || 0))
-    out.push({ e: top.t.emoji, t: `${top.t.name} ist dein Schwerpunkt`, d: `${top.l.length} von ${items.length} Artikeln gehören zu diesem Thema.`, ids: ids(top.l) });
+    out.push({ e: top.t, t: `${top.t.name} ist dein Schwerpunkt`, d: `${top.l.length} von ${items.length} Artikeln gehören zu diesem Thema.`, ids: ids(top.l) });
   const tags = new Map();
   items.forEach((a) => new Set(a.tags).forEach((t) => tags.set(t, [...(tags.get(t) || []), a])));
   [...tags].map(([t, l]) => ({ t, l, th: [...new Set(l.flatMap((a) => topicsOf(a).map((x) => x.t.name)))] })).filter((x) => x.l.length >= 3)
@@ -514,7 +589,7 @@ function findPatterns(items) {
   if (s) out.push({ e: "🗞️", t: `${s[0]} liefert dir am meisten`, d: `${s[1].length} deiner Artikel stammen aus dieser Quelle.`, ids: ids(s[1]) });
   return { out, groups };
 }
-const patCard = (p) => `<article class="card pat"><span class="tile">${h(p.e)}</span><div><div class="ti">${h(p.t)}</div><p>${h(p.d)}</p>${p.idea ? `<p><b>Idee:</b> ${h(p.idea)}</p>` : ""}
+const patCard = (p) => `<article class="card pat"><span class="tile">${mark(p.e)}</span><div><div class="ti">${h(p.t)}</div><p>${h(p.d)}</p>${p.idea ? `<p><b>Idee:</b> ${h(p.idea)}</p>` : ""}
   <details><summary>${plural(p.ids.length, "Artikel", "Artikel")}</summary>${p.ids.map((id) => `<button class="link" data-act="open" data-id="${h(id)}">${h(get(id).title)}</button>`).join("")}</details></div></article>`;
 function viewPatterns() {
   const items = all(), { out, groups } = findPatterns(items), max = groups[0]?.l.length || 1;
@@ -522,7 +597,7 @@ function viewPatterns() {
   const aiList = (ai?.list || []).map((p) => ({ ...p, ids: p.ids.filter((id) => get(id)) })).filter((p) => p.ids.length);
   if (items.length < 3) return `${head("Muster 🔎")}<div class="empty"><big>🧩</big><h2>Noch zu wenige Artikel</h2><p class="mute">Ab drei Artikeln zeigt dir die App, was sich wiederholt.</p></div>`;
   return `${head("Muster 🔎")}<p class="mute">Aus ${items.length} ${showing() ? "Beispielen" : "Artikeln"}</p>
-  ${sec("Worüber du sammelst")}<section class="card pad"><ul class="bars">${groups.map((g) => `<li title="${h(g.t.name)}: ${g.l.length}"><span>${h(g.t.emoji + " " + g.t.name)}</span><i style="width:${(g.l.length / max) * 100}%"></i><b>${g.l.length}</b></li>`).join("")}</ul></section>
+  ${sec("Worüber du sammelst")}<section class="card pad"><ul class="bars">${groups.map((g) => `<li title="${h(g.t.name)}: ${g.l.length}"><span>${mark(g.t)} ${h(g.t.name)}</span><i style="width:${(g.l.length / max) * 100}%"></i><b>${g.l.length}</b></li>`).join("")}</ul></section>
   ${sec("Das fällt auf", String(out.length))}${out.length ? `<div class="grid">${out.map(patCard).join("")}</div>` : `<p class="mute">Noch nichts Auffälliges. Mit mehr Artikeln wird das Bild klarer.</p>`}
   ${sec("Zusammenhänge im Inhalt")}${aiList.length ? `<div class="grid">${aiList.map(patCard).join("")}</div><p class="mute" style="margin-top:10px">Von der KI gefunden am ${day(ai.at)}</p>` : `<p class="mute">Die KI liest Zusammenfassungen und Notizen und sucht Themen, die sich über mehrere Artikel ziehen.</p>`}
   ${sample ? `<div class="btns"><button class="btn pri" data-act="aiPatterns" ${S.busy ? "disabled" : ""}>${S.busy === "pat" ? "Sucht Zusammenhänge …" : aiList.length ? "Nochmals suchen" : "Mit KI suchen"}</button></div>` : `<p class="mute">${LOKAL ? "Dafür braucht es einen Claude-API-Schlüssel unter Mehr → Erweitert." : "In dieser Ansicht ist die KI nicht verfügbar."}</p>`}`;
@@ -574,7 +649,7 @@ const viewMore = () => `${head("Mehr ⚙️")}
   ${sec("Aufräumen")}<section class="card pad"><b>Wann soll die App nachfragen?</b><p class="mute">Gilt für neue Artikel. Bei jedem Artikel kannst du die Frist einzeln ändern. Die Frage erscheint, wenn du die App öffnest.</p>
     <div class="chips wrap" style="margin-top:8px">${termChips(settings.term, "defTerm")}</div></section>
   ${sec("Persönlich")}<section class="card pad"><label for="name" style="margin-top:0">Wie heisst du?</label><input id="name" value="${h(settings.name)}" maxlength="40" autocomplete="given-name" placeholder="Für die Begrüssung"></section>
-  ${sec("Themen")}<section class="card" style="padding:4px 16px">${settings.themes.map((t) => `<button class="set" data-act="editTheme" data-v="${h(t.id)}"><span><b>${h(t.emoji + " " + t.name)}</b><span class="mute">${h(t.subs.join(", ") || "Keine Unterthemen")}</span></span><span class="mute">Ändern</span></button>`).join("")}</section>
+  ${sec("Themen")}<section class="card" style="padding:4px 16px">${settings.themes.map((t) => `<button class="set" data-act="editTheme" data-v="${h(t.id)}"><span><b>${mark(t)} ${h(t.name)}</b><span class="mute">${h(t.subs.join(", ") || "Keine Unterthemen")}</span></span><span class="mute">Ändern</span></button>`).join("")}</section>
   <div class="btns"><button class="btn sm" data-act="editTheme" data-v="">Neues Thema</button>${!mine.size && settings.hideExamples ? '<button class="btn sm" data-act="showEx">Beispiele zeigen</button>' : ""}</div>
   ${LOKAL ? `${sec("Sicherung")}<section class="card pad"><p class="mute">Deine Artikel liegen nur auf diesem Gerät. Speichere sie ab und zu als Datei, samt Notizen und Fotos. ${settings.backupAt ? `Letzte Sicherung: ${day(settings.backupAt)}.` : "Du hast noch keine Sicherung gespeichert."}</p>
     <div class="btns"><button class="btn sm pri" data-act="backupSave" ${mine.size ? "" : "disabled"}>Sicherung speichern</button><button class="btn sm" data-act="backupLoad">Sicherung laden</button></div></section>` : ""}
@@ -631,10 +706,10 @@ async function readBackup(file) {
     photos.set(p.id, file.slice(at, (at += p.size), /^image\/[\w.+-]+$/.test(p.type) ? p.type : "image/jpeg"));
   }
   if (at !== file.size) throw bad("Die Sicherung ist unvollständig oder beschädigt.");
-  const themes = (Array.isArray(d.settings?.themes) ? d.settings.themes : []).filter((t) => plainId(t?.id) && asText(t.name)).map((t) => ({ id: t.id, name: t.name, emoji: asText(t.emoji, 16), subs: asTexts(t.subs) }));
+  const themes = (Array.isArray(d.settings?.themes) ? d.settings.themes : []).filter((t) => plainId(t?.id) && asText(t.name)).map((t) => ({ id: t.id, name: t.name, emoji: asText(t.emoji, 16), ...(cleanIcon(t.icon) && { icon: cleanIcon(t.icon) }), subs: asTexts(t.subs) }));
   const bundles = Object.fromEntries(Object.entries(d.settings?.bundles || {}).filter(([, b]) => b && typeof b === "object").map(([k, b]) => [k, { ...(asText(b.name) && { name: b.name }), ...(asText(b.emoji) && { emoji: asText(b.emoji, 16) }), ...(b.hidden && { hidden: true }) }]));
   const articles = d.articles.filter((a) => plainId(a?.id)).map((a) => cleanArticle(a, (id) => photos.has(id) || !!LOKAL.url(id)));
-  return { saved: asNumber(d.saved, file.lastModified), articles, photos, themes, bundles, name: asText(d.settings?.name, 40), term: asNumber(d.settings?.term, 90) };
+  return { saved: asNumber(d.saved, file.lastModified), articles, photos, themes: themes.length && !d.settings.library ? withLibrary(themes) : themes, bundles, name: asText(d.settings?.name, 40), term: asNumber(d.settings?.term, 90) };
 }
 const sortedJson = (v) => JSON.stringify(v, (_, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 const differs = (a) => mine.has(a.id) && sortedJson(cleanArticle(mine.get(a.id), () => true)) !== sortedJson(a);
@@ -670,9 +745,9 @@ async function applyBackup(d, over) {
 // ---------- Detail ----------
 const viewDetail = (a) => `<div class="detail"><div class="bar stay"><button class="ico" data-act="back" aria-label="Zurück">${svg("back")}</button><span style="flex:1"></span><button class="btn sm pri" data-act="editArticle" data-id="${h(a.id)}">✏️ Bearbeiten</button></div>
   ${a.photos.length ? `<div class="photos">${a.photos.map((p, i) => `<div><button data-act="zoom" data-id="${h(a.id)}" data-v="${h(p)}" aria-label="Foto ${i + 1} vergrössern"><img src="${h(photoUrl(p))}" alt="Foto ${i + 1} von ${h(a.title)}"></button><button class="x" data-act="dropPhoto" data-id="${h(a.id)}" data-v="${h(p)}" aria-label="Foto ${i + 1} löschen">✕</button></div>`).join("")}</div>` : ""}
-  <h1>${a.photos.length ? "" : h(a.emoji || "📰") + " "}${h(a.title)}</h1><p class="mute" style="margin-top:6px">${h([a.kind, a.source, a.date].filter(Boolean).join(" · "))} · Abgelegt am ${day(a.created)}</p>
-  <div class="meta">${topicsOf(a).map((x) => `<button class="chip" data-act="goTheme" data-v="${h(x.theme)}">${h(x.t.emoji + " " + label(x))}</button>`).join("") || '<span class="pill">Ohne Thema</span>'}</div>
-  <div class="pair"><button class="btn sm" data-act="pickTheme" data-id="${h(a.id)}">🗂️ Themen ändern</button><button class="btn sm" data-act="pin" data-id="${h(a.id)}" aria-pressed="${!!a.pinned}">${a.pinned ? "📌 Lösen" : "📌 Anheften"}</button></div>
+  <h1>${a.photos.length ? "" : symbolOf(a) + " "}${h(a.title)}</h1><p class="mute" style="margin-top:6px">${h([a.kind, a.source, a.date].filter(Boolean).join(" · "))} · Abgelegt am ${day(a.created)}</p>
+  <div class="meta">${topicsOf(a).map((x) => `<button class="chip" data-act="goTheme" data-v="${h(x.theme)}">${labelHtml(x)}</button>`).join("") || '<span class="pill">Ohne Thema</span>'}</div>
+  <div class="pair"><button class="btn sm" data-act="pickTheme" data-id="${h(a.id)}">🗂️ Themen ändern</button><button class="btn sm" data-act="pin" data-id="${h(a.id)}" aria-pressed="${!!a.pinned}">${a.pinned ? "📌 Lösen" : "📌 Anheften"}</button><button class="btn sm wide" data-act="share" data-id="${h(a.id)}">📤 Weiterleiten</button></div>
   ${a.a1 || a.a2 ? abstract(a) : `<section class="card pad" style="margin-top:16px"><b>Noch keine Zusammenfassung</b><div class="btns">${sample && a.text ? `<button class="btn sm pri" data-act="absAI" data-id="${h(a.id)}" ${S.busy ? "disabled" : ""}>${S.busy === "abs" ? "Fasst zusammen …" : "Mit KI schreiben"}</button>` : ""}<button class="btn sm" data-act="editArticle" data-id="${h(a.id)}">Selbst schreiben</button></div></section>`}
   ${sec("Deine Notizen", a.notes.length ? String(a.notes.length) : "")}
   <section class="card pad"><textarea id="note" rows="2" placeholder="Was willst du dir merken?" aria-label="Neue Notiz"></textarea><div class="btns"><button class="btn sm pri" data-act="addNote" data-id="${h(a.id)}">Notiz speichern</button></div>
@@ -698,9 +773,10 @@ const deleteSheet = (a) => sheet(`${sheetHead("Artikel löschen?")}<p>«${h(a.ti
 // Themenwahl für neue und bestehende Artikel. x ist der Entwurf (S.draft) oder die Arbeitskopie (S.edit).
 function picker(x) {
   const chosen = topicsOf(x), fresh = chosen.filter((c) => c.name);
-  const tile = (t, on) => `<button type="button" class="opt" aria-pressed="${on}" data-act="tpTheme" data-v="${h(t.id)}"><big>${h(t.emoji)}</big><b>${h(t.name)}</b></button>`;
-  return `<div class="tiles small">${fresh.map((c) => tile({ ...c, id: c.theme }, true)).join("")}${settings.themes.map((t) => tile(t, chosen.some((c) => c.theme === t.id))).join("")}</div>
-    ${chosen.map((c) => { const subs = [...new Set([...(c.name ? [] : c.t.subs), ...c.subs])]; return `<label>${h(c.t.emoji + " " + c.t.name)}: Unterthema</label><div class="chips wrap">${subs.map((s) => `<button type="button" class="chip" aria-pressed="${c.subs.includes(s)}" data-act="tpSub" data-v="${h(JSON.stringify([c.theme, s]))}">${h(s)}</button>`).join("")}${x.adding === c.theme ? "" : `<button type="button" class="chip" data-act="tpAsk" data-v="${h(c.theme)}">+ Neues</button>`}</div>${x.adding === c.theme ? `<div class="two" style="grid-template-columns:1fr auto;margin-top:8px"><input id="tp-sub" maxlength="40" placeholder="Neues Unterthema" aria-label="Neues Unterthema"><button type="button" class="btn sm" style="height:48px" data-act="tpNewSub">Hinzufügen</button></div>` : ""}`; }).join("")}
+  const own = (t) => !START_THEMES.some((o) => o.id === t.id), themes = [...settings.themes.filter(own), ...settings.themes.filter((t) => !own(t))];
+  const tile = (t, on) => `<button type="button" class="opt" aria-pressed="${on}" data-act="tpTheme" data-v="${h(t.id)}"><big>${mark(t)}</big><b>${h(t.name)}</b></button>`;
+  return `<div class="tiles small">${fresh.map((c) => tile({ ...c, id: c.theme }, true)).join("")}${themes.map((t) => tile(t, chosen.some((c) => c.theme === t.id))).join("")}</div>
+    ${chosen.map((c) => { const subs = [...new Set([...(c.name ? [] : c.t.subs), ...c.subs])]; return `<label>${mark(c.t)} ${h(c.t.name)}: Unterthema</label><div class="chips wrap">${subs.map((s) => `<button type="button" class="chip" aria-pressed="${c.subs.includes(s)}" data-act="tpSub" data-v="${h(JSON.stringify([c.theme, s]))}">${h(`${subEmoji(s)} ${s}`.trim())}</button>`).join("")}${x.adding === c.theme ? "" : `<button type="button" class="chip" data-act="tpAsk" data-v="${h(c.theme)}">+ Neues</button>`}</div>${x.adding === c.theme ? `<div class="two" style="grid-template-columns:1fr auto;margin-top:8px"><input id="tp-sub" maxlength="40" placeholder="Neues Unterthema" aria-label="Neues Unterthema"><button type="button" class="btn sm" style="height:48px" data-act="tpNewSub">Hinzufügen</button></div>` : ""}`; }).join("")}
     <label for="tp-new">Eigenes Thema</label><div class="two" style="grid-template-columns:1fr auto"><input id="tp-new" maxlength="40" placeholder="z. B. Familie"><button type="button" class="btn sm" style="height:48px" data-act="tpNew">Hinzufügen</button></div>`;
 }
 const picking = () => ($("#flow").open ? S.draft : S.edit);
@@ -712,18 +788,37 @@ function addTyped(x) {
   if (sub) x.adding = "";
   if (!name) return;
   const t = findTheme(name);
-  if (!x.topics.some((c) => (t ? c.theme === t.id : c.name && same(c.name, name)))) x.topics = [...x.topics, t ? { theme: t.id, subs: [] } : { theme: uid(), name, emoji: x.emoji || "📰", subs: [] }];
+  if (!x.topics.some((c) => (t ? c.theme === t.id : c.name && same(c.name, name)))) x.topics = [...x.topics, t ? { theme: t.id, subs: [] } : { theme: uid(), name, ...symbolFor(name), subs: [] }];
+}
+// Ein neues Thema wird gleich angelegt und steht damit sofort in jeder Themenauswahl
+function addNew(x) {
+  addTyped(x);
+  if (!x.topics.some((c) => c.name) || (db && !loaded)) return;
+  const { topics, themes } = settle(x.topics);
+  if (saveSettings({ themes })) x.topics = topics;
 }
 const redrawPicker = () => { if ($("#flow").open) return drawFlow(); const d = $("#sheet"), y = d.scrollTop; drawEdit(); d.scrollTop = y; };
+// Symbolwahl für Themen und Artikel: Vorschläge zum Namen, Suche im ganzen Verzeichnis
+function symbolHits({ now, words, act, letters }, q) {
+  const btn = (v, html, on) => `<button type="button" class="chip" aria-pressed="${on}" data-act="${act}" data-v="${h(v)}">${html}</button>`, e = typeof now === "string" ? now : now.icon ? "" : now.emoji;
+  if (q) { const r = findEmoji(q, 24); return r.length ? r.map((x) => btn(x, h(x), x === e)).join("") : `<p class="mute">Kein Emoji zu «${h(q)}» gefunden.</p>`; }
+  const list = [...new Set([e, ...findEmoji(words, 8), ...(letters ? EMOJIS : [])].filter(Boolean))];
+  return `${now.icon ? btn("icon", mark(now), true) : ""}${list.map((x) => btn(x, h(x), x === e)).join("")}${letters && words && !now.icon?.text ? btn("letters", iconSvg(letterIcon(words)), false) : ""}${letters ? "" : btn("", "Keines", !e)}`;
+}
+function symbolPicker(o) {
+  symbolPicker.o = o;
+  return `<label for="symq">Symbol</label><div class="chips wrap" id="symhits">${symbolHits(o, "")}</div><input id="symq" type="search" placeholder="Anderes Emoji suchen, z. B. Hund" autocomplete="off" style="margin-top:8px">`;
+}
 function editThemeSheet(t, draft) {
-  const d = draft || (t ? structuredClone(t) : { id: "", name: "", emoji: "💡", subs: [] });
+  const d = draft || (t ? { ...structuredClone(t), picked: true } : { id: "", name: "", emoji: "💡", subs: [] });
   editThemeSheet.d = d;
   sheet(`${sheetHead(d.id ? "Thema bearbeiten" : "Neues Thema")}<form data-form="theme"><label for="tName">Name</label><input id="tName" value="${h(d.name)}" maxlength="40" required>
-  <label>Symbol</label><div class="chips wrap">${[...new Set([d.emoji, ...EMOJIS])].map((e) => chip(e, e === d.emoji, "tEmoji", e)).join("")}</div>
+  ${symbolPicker({ now: d, words: d.name, act: "tEmoji", letters: true })}
+  ${sample ? `<div class="btns"><button type="button" class="btn sm" data-act="tDraw" ${d.busy ? "disabled" : ""}>${d.busy ? "Zeichnet …" : "✨ Neues Symbol von der KI zeichnen lassen"}</button></div>` : ""}
   <label for="tSubs">Unterthemen, durch Komma getrennt</label><textarea id="tSubs" rows="2" placeholder="z. B. Frühstück, Desserts, Drinks">${h(d.subs.join(", "))}</textarea>
   <div class="btns"><button class="btn pri">Speichern</button></div></form>${d.id ? `<div class="btns"><button class="btn del" data-act="delTheme" data-v="${h(d.id)}">Thema löschen, Artikel behalten</button></div>` : ""}`);
 }
-const readThemeForm = () => ({ ...editThemeSheet.d, name: $("#tName").value.trim(), subs: [...new Set($("#tSubs").value.split(/[,\n]/).map((s) => s.trim().slice(0, 40)).filter(Boolean))] });
+const readThemeForm = () => ({ ...editThemeSheet.d, name: $("#tName").value.trim().slice(0, 40), subs: [...new Set($("#tSubs").value.split(/[,\n]/).map((s) => s.trim().slice(0, 40)).filter(Boolean))] });
 function editSheet(a, only) { S.edit = { ...structuredClone(a), only }; drawEdit(); }
 function readEdit() {
   const e = S.edit;
@@ -736,6 +831,7 @@ function drawEdit() {
   sheet(`${sheetHead(e.only ? "Themen ändern" : "Artikel bearbeiten")}<form data-form="article">${e.only ? `<p class="mute">Tippe alle Themen an, die zu «${h(e.title)}» passen.</p>${picker(e)}` : `
     <div class="chips wrap">${["Artikel", "Notiz"].map((k) => `<button type="button" class="chip" aria-pressed="${e.kind === k}" data-act="eKind" data-v="${k}">${k}</button>`).join("")}</div>
     <label for="e-title">Titel</label>${titleField("e-title", e.title)}<div class="two"><div>${field("source", "Quelle", 100)}</div><div>${field("date", "Erschienen", 60)}</div></div>
+    ${symbolPicker({ now: e.emoji, words: [e.title, ...e.tags.slice(0, 3)].join(" "), act: "eEmoji" })}
     ${area("a1", "Worum es geht", 3)}${area("a2", "Was du mitnimmst", 3)}
     <label for="e-tags">Schlagworte, durch Komma getrennt</label><input id="e-tags" value="${h(e.tags.join(", "))}">${area("text", "Ganzer Text", 8)}
     <h2 style="margin-top:24px">Themen</h2><p class="mute">Mehrere sind möglich.</p>${picker(e)}`}
@@ -766,7 +862,7 @@ const heading = (t) => (t.length < 100 && !/[.!?:]$/.test(t) ? t : "");
 // Titel, erster Teil der Zusammenfassung und Themen aus einem Textabschnitt, ohne KI
 function describe(blocks, fallback) {
   const title = fallback || heading(blocks[0]), body = (heading(blocks[0]) ? blocks.slice(1) : blocks).join(" ");
-  return { title, a1: (body.match(/[^.!?]+[.!?]+/g) || [body]).slice(0, 2).join("").trim().slice(0, 700), a2: "", tags: keywords(title, body), emoji: "", topics: guessTheme(title + " " + body) };
+  return { title, a1: (body.match(/[^.!?]+[.!?]+/g) || [body]).slice(0, 2).join("").trim().slice(0, 700), a2: "", ...tagged(title, body), topics: guessTheme(title + " " + body) };
 }
 function finishSplit(d) {
   const parts = d.parts.filter((p) => p.length);
@@ -821,15 +917,16 @@ const next = (label = "Weiter", dis = false) => `<button class="btn pri" data-ac
 const FLOW = {
   fotos: (d) => d.busy
     ? [`<h1>Ich lese den Text 👓</h1><p class="mute" style="margin-top:6px">Das dauert meist unter einer Minute.</p><div class="scan">${d.photos[0] ? `<img src="${d.photos[0].url}" alt="">` : "📰"}<i></i></div>`, `<button class="btn" data-act="fStop">Abbrechen</button>`]
-    : [`<h1>Fotografiere den Artikel 📸</h1><p class="mute" style="margin-top:6px">Geh nah ran und achte auf gutes Licht. Am besten ist nur der Artikel im Bild.</p><div class="shots">${d.photos.map((p, i) => `<div class="shot"><img src="${p.url}" alt="Foto ${i + 1}"><button data-act="fDrop" data-v="${i}" aria-label="Foto ${i + 1} entfernen">✕</button></div>`).join("")}${d.photos.length < maxShots() ? `<button class="shot add" data-act="cam">📷<br>${d.photos.length ? "Weiteres Foto" : "Kamera"}</button><button class="shot add" data-act="pick">🖼️<br>Aus Fotos wählen</button>` : ""}</div>`,
+    : [`<h1>Fotografiere den Artikel 📸</h1><p class="mute" style="margin-top:6px">Geh nah ran und achte auf gutes Licht. Am besten ist nur der Artikel im Bild.</p><div class="shots">${d.photos.map((p, i) => `<div class="shot"><img src="${p.url}" alt="Foto ${i + 1}"><button data-act="fDrop" data-v="${i}" aria-label="Foto ${i + 1} entfernen">✕</button><button class="cut" data-act="fCrop" data-v="${i}" aria-label="Foto ${i + 1} zuschneiden">Zuschneiden</button></div>`).join("")}${d.photos.length < maxShots() ? `<button class="shot add" data-act="cam">📷<br>${d.photos.length ? "Weiteres Foto" : "Kamera"}</button><button class="shot add" data-act="pick">🖼️<br>Aus Fotos wählen</button>` : ""}</div>`,
       canImages || LOKAL ? `<button class="btn pri" data-act="fWant" data-v="read" ${d.photos.length ? "" : "disabled"}>Text erkennen</button><button class="btn" data-act="fWant" data-v="" ${d.photos.length ? "" : "disabled"}>Ohne Texterkennung weiter</button>${LOKAL && !canImages ? "" : '<p class="mute">Für die Texterkennung gehen die Fotos an Claude.</p>'}` : `<p class="mute">Die Texterkennung ist in dieser Ansicht nicht verfügbar. Du kannst den Text von Hand eingeben.</p><button class="btn pri" data-act="fWant" data-v="" ${d.photos.length ? "" : "disabled"}>Weiter</button>`],
   aufteilen: (d) => {
-    const many = d.split === "many", n = new Set(d.groups).size;
-    return [`<h1>Gehören die ${d.photos.length} Fotos zusammen? 🧩</h1><p class="mute" style="margin-top:6px">Mehrere Artikel legst du nacheinander ab, jeden mit eigenen Themen.</p>
-      <div class="tiles"><button class="opt" aria-pressed="${!many}" data-act="fSplit" data-v="one"><big>📰</big><b>Ein Artikel</b><small>Alle Fotos zeigen denselben Artikel</small></button><button class="opt" aria-pressed="${many}" data-act="fSplit" data-v="many"><big>🗂️</big><b>Mehrere Artikel</b><small>Jedes Foto wird ein eigener Artikel</small></button></div>
-      ${many && d.photos.length > 2 ? `<p class="mute" style="margin-top:16px">Gehören einzelne Fotos zusammen? Tippe darauf, bis die Nummer stimmt.</p>` : ""}
-      <div class="shots">${d.photos.map((p, i) => `<button class="shot" data-act="${many ? "fGroup" : "fSplit"}" data-v="${many ? i : "one"}" aria-label="Foto ${i + 1}${many ? ", Artikel " + d.groups[i] : ""}"><img src="${p.url}" alt="">${many ? `<span class="nr">Artikel ${d.groups[i]}</span>` : ""}</button>`).join("")}</div>`,
-      next(many ? `Weiter mit ${plural(n, "Artikel", "Artikeln")}` : "Weiter")];
+    const n = Math.max(...d.groups), alone = (i) => d.groups.filter((g) => g === d.groups[i]).length === 1;
+    const photosOf = (g) => d.groups.flatMap((x, i) => (x === g ? [i + 1] : []));
+    return [`<h1>Welche Fotos gehören zusammen? 🧩</h1><p class="mute" style="margin-top:6px">Wähle bei jedem Foto, zu welchem Artikel es gehört. Mehrere Artikel legst du nacheinander ab, jeden mit eigenen Themen.</p>
+      <div class="chips wrap" style="margin-top:12px">${chip("Alles ein Artikel", n === 1, "fSplit", "one")}${chip("Jedes Foto einzeln", n === d.photos.length, "fSplit", "many")}</div>
+      <div class="assign">${d.photos.map((p, i) => `<div class="card"><img src="${p.url}" alt=""><div role="group" aria-label="Foto ${i + 1}"><b>Foto ${i + 1}</b><div class="chips wrap">${Array.from({ length: n }, (_, g) => chip(`Artikel ${g + 1}`, d.groups[i] === g + 1, "fGroup", `${i},${g + 1}`)).join("")}${alone(i) ? "" : chip("+ Neuer Artikel", false, "fGroup", `${i},${n + 1}`)}</div></div></div>`).join("")}</div>
+      <p class="mute" style="margin-top:14px">${Array.from({ length: n }, (_, g) => `Artikel ${g + 1}: ${photosOf(g + 1).length > 1 ? "Fotos" : "Foto"} ${photosOf(g + 1).join(", ")}`).join(" · ")}</p>`,
+      next(`Weiter mit ${plural(n, "Artikel", "Artikeln")}`)];
   },
   auszug: (d) => [`<h1>${d.from ? "Was soll ein eigener Eintrag werden?" : "Was steckt alles drin?"} ✂️</h1><p class="mute" style="margin-top:6px">Tippe die Abschnitte an, die zum gewählten Eintrag gehören. ${d.from ? "Der bisherige Artikel bleibt unverändert." : "Ein Abschnitt darf auch zu mehreren gehören."}</p>
     ${sample ? `<div class="btns"><button class="btn sm" data-act="splitAI" ${d.busy ? "disabled" : ""}>${d.busy ? "Teilt auf …" : "Von der KI aufteilen lassen"}</button></div>` : ""}
@@ -943,9 +1040,116 @@ async function saveDraft() {
 }
 $("#flow").addEventListener("cancel", (e) => { e.preventDefault(); ACT.fClose(); });
 
+// ---------- Fotos zuschneiden ----------
+// box ist der Ausschnitt in Anteilen des gedrehten Bilds, turn die Anzahl Vierteldrehungen
+let crop = null;
+async function cutImage(source, { turn, box }, max, quality) {
+  const url = URL.createObjectURL(source);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const side = turn % 2, w = side ? img.naturalHeight : img.naturalWidth, hi = side ? img.naturalWidth : img.naturalHeight;
+    const k = Math.min(1, max / Math.max(w * box.w, hi * box.h)), c = document.createElement("canvas"), g = c.getContext("2d");
+    c.width = Math.max(1, Math.round(w * box.w * k)); c.height = Math.max(1, Math.round(hi * box.h * k));
+    g.translate((w / 2 - box.x * w) * k, (hi / 2 - box.y * hi) * k);
+    g.rotate((turn * Math.PI) / 2);
+    g.drawImage(img, (-img.naturalWidth / 2) * k, (-img.naturalHeight / 2) * k, img.naturalWidth * k, img.naturalHeight * k);
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", quality));
+    if (!blob) throw new Error("Bild zu gross");
+    return blob;
+  } finally { URL.revokeObjectURL(url); }
+}
+const WHOLE = { x: 0, y: 0, w: 1, h: 1 };
+async function openCrop(source, was, done) {
+  let d = $("#crop");
+  if (!d) {
+    d = Object.assign(document.createElement("dialog"), { id: "crop" });
+    d.setAttribute("aria-label", "Foto zuschneiden");
+    d.addEventListener("close", () => { if (crop?.url) URL.revokeObjectURL(crop.url); crop = null; d.innerHTML = ""; });
+    document.body.append(d);
+  }
+  crop = { source, done, turn: was?.turn || 0, box: { ...(was?.box || WHOLE) } };
+  await drawCrop();
+}
+async function drawCrop() {
+  const d = $("#crop"), c = crop;
+  let blob;
+  try { blob = await cutImage(c.source, { turn: c.turn, box: WHOLE }, 1600, 0.85); } catch { d.close(); crop = null; return toast("Das Bild liess sich nicht öffnen."); }
+  if (crop !== c) return;
+  if (c.url) URL.revokeObjectURL(c.url);
+  c.url = URL.createObjectURL(blob);
+  const names = { nw: "Ecke oben links", ne: "Ecke oben rechts", sw: "Ecke unten links", se: "Ecke unten rechts", n: "Rand oben", s: "Rand unten", w: "Rand links", e: "Rand rechts" };
+  d.innerHTML = `<div class="in"><div class="bar"><h1>Zuschneiden</h1><button class="ico" data-act="cropClose" aria-label="Abbrechen">${svg("close")}</button></div>
+    <p class="mute">Zieh die Ecken und Ränder, bis nur der Artikel im Rahmen ist.</p>
+    <div class="stage"><div class="frame"><img src="${c.url}" alt="Foto zum Zuschneiden" draggable="false"><div class="cutbox" data-grip="move">${Object.entries(names).map(([k, t]) => `<button type="button" data-grip="${k}" aria-label="${t}, mit den Pfeiltasten verschieben"></button>`).join("")}</div></div></div>
+    <div class="foot"><div class="pair" style="margin:0"><button class="btn sm" data-act="cropTurn">↻ Drehen</button><button class="btn sm" data-act="cropAll">Ganzes Bild</button></div><button class="btn pri" data-act="cropDone">Übernehmen</button></div></div>`;
+  placeCrop();
+  if (!d.open) d.showModal();
+}
+function placeCrop() {
+  const { x, y, w, h: hi } = crop.box;
+  Object.assign($("#crop .cutbox").style, { left: x * 100 + "%", top: y * 100 + "%", width: w * 100 + "%", height: hi * 100 + "%" });
+}
+// Verschiebt den Rahmen oder einzelne Ränder um einen Anteil des Bilds. Er bleibt im Bild und mindestens 8 % gross.
+function moveCrop(from, grip, dx, dy) {
+  const lim = (v, a, b) => Math.min(b, Math.max(a, v)), min = 0.08;
+  let { x, y } = from, r = x + from.w, b = y + from.h;
+  if (grip === "move") { x = lim(x + dx, 0, 1 - from.w); y = lim(y + dy, 0, 1 - from.h); r = x + from.w; b = y + from.h; }
+  else {
+    if (grip.includes("w")) x = lim(x + dx, 0, r - min);
+    if (grip.includes("e")) r = lim(r + dx, x + min, 1);
+    if (grip.includes("n")) y = lim(y + dy, 0, b - min);
+    if (grip.includes("s")) b = lim(b + dy, y + min, 1);
+  }
+  crop.box = { x, y, w: r - x, h: b - y };
+  placeCrop();
+}
+document.addEventListener("pointerdown", (e) => {
+  const el = crop && e.target.closest?.("#crop [data-grip]");
+  if (!el || !e.isPrimary) return;
+  e.preventDefault();
+  const size = $("#crop .frame").getBoundingClientRect(), from = crop.box, grip = el.dataset.grip;
+  const move = (m) => { if (crop && m.pointerId === e.pointerId) moveCrop(from, grip, (m.clientX - e.clientX) / size.width, (m.clientY - e.clientY) / size.height); };
+  const stop = (m) => { if (m.pointerId === e.pointerId) ["pointermove", "pointerup", "pointercancel"].forEach((t, i) => removeEventListener(t, i ? stop : move)); };
+  addEventListener("pointermove", move); addEventListener("pointerup", stop); addEventListener("pointercancel", stop);
+});
+document.addEventListener("keydown", (e) => {
+  const step = { ArrowLeft: [-0.02, 0], ArrowRight: [0.02, 0], ArrowUp: [0, -0.02], ArrowDown: [0, 0.02] }[e.key], grip = crop && e.target.dataset?.grip;
+  if (step && grip) { e.preventDefault(); moveCrop(crop.box, grip, ...step); }
+});
+
+// ---------- Weiterleiten ----------
+let share = null;
+function shareText(a, { full, notes }, max = Infinity) {
+  const head = [a.title, [a.source, a.date].filter(Boolean).join(", "), a.a1 && "Worum es geht: " + a.a1, a.a2 && "Was du mitnimmst: " + a.a2, notes && a.notes.length && "Notizen:\n" + a.notes.map((n) => "- " + n.t).join("\n"), full && a.text].filter(Boolean).join("\n\n");
+  return head.length > max ? head.slice(0, max).trimEnd() + " […]" : head;
+}
+const canShare = (files) => { try { return !!navigator.share && (!files || !!navigator.canShare?.({ files })); } catch { return false; } };
+function shareSheet() {
+  const a = get(share.id), { photos, files } = share, few = shareText(a, share, 3000), cut = few !== shareText(a, share);
+  const link = (href, t) => `<a class="btn sm" href="${h(href)}" target="_blank" rel="noopener">${t}</a>`, enc = (t) => encodeURIComponent(t.replace(/\n/g, "\r\n"));
+  const box = (k, t) => `<label class="ok"><input type="checkbox" data-share="${k}" ${share[k] ? "checked" : ""}><span>${t}</span></label>`;
+  const send = photos ? files && canShare(files) : canShare();
+  sheet(`${sheetHead("Weiterleiten")}<p><b>${h(a.title)}</b></p><p class="mute">Titel, Quelle und Zusammenfassung gehen immer mit.</p>
+  ${a.photos.length ? `<div class="seg" role="group" aria-label="Fotos" style="margin-top:12px">${[["", "Ohne Fotos"], ["1", a.photos.length > 1 ? `Mit ${a.photos.length} Fotos` : "Mit Foto"]].map(([v, t]) => `<button data-act="sharePhotos" data-v="${v}" aria-pressed="${photos === !!v}">${t}</button>`).join("")}</div>` : ""}
+  ${a.text ? box("full", "Ganzen Text mitschicken") : ""}${a.notes.length ? box("notes", "Deine Notizen mitschicken") : ""}
+  ${photos && !files ? '<p class="mute" style="margin-top:12px">Fotos werden vorbereitet …</p>' : ""}
+  ${send ? `<div class="btns"><button class="btn pri" data-act="shareSend">Weiterleiten …</button></div><p class="mute" style="margin-top:6px">Danach wählst du Mail, Nachrichten, WhatsApp oder eine andere App.</p>` : ""}
+  ${photos && files && !send ? `<p class="mute" style="margin-top:12px">${LOKAL ? "Dieser Browser kann Fotos nicht direkt weiterleiten. Speichere sie und hänge sie selbst an." : "In dieser Ansicht lassen sich Fotos nicht weiterleiten. In der Web-App geht das."}</p>${LOKAL ? '<div class="btns"><button class="btn sm" data-act="shareSave">Fotos speichern</button></div>' : ""}` : ""}
+  ${photos && send ? "" : `<label>Text direkt öffnen in</label><div class="btns" style="margin-top:0">${link(`mailto:?subject=${enc(a.title)}&body=${enc(few)}`, "✉️ Mail")}${link(`sms:?&body=${enc(few)}`, "💬 SMS")}${link(`https://wa.me/?text=${encodeURIComponent(few)}`, "🟢 WhatsApp")}</div>${cut ? '<p class="mute" style="margin-top:6px">Hier wird der Text nach 3000 Zeichen gekürzt.</p>' : ""}`}
+  <div class="btns"><button class="btn sm" data-act="shareCopy">Text kopieren</button></div>
+  <p class="mute" style="margin-top:14px">Zeitungsartikel sind meist geschützt. Leite sie nur im privaten Kreis weiter.</p>`);
+}
+// Fotos vorab laden: Das Teilen-Menü darf sich nur direkt nach dem Antippen öffnen
+async function loadShareFiles() {
+  const s = share, a = get(s.id);
+  try { s.files = await Promise.all(a.photos.map(async (id, i) => { const b = await photoBlob(id); return new File([b], `Artikel-Foto-${i + 1}.${b.type === "image/png" ? "png" : "jpg"}`, { type: b.type || "image/jpeg" }); })); }
+  catch { s.photos = false; toast("Die Fotos liessen sich nicht laden."); }
+  if (share === s && $("#sheet").open && $("[data-act=shareCopy]")) shareSheet();
+}
+
 // ---------- Aktionen ----------
 const ACT = {
-  tab: (b) => { S.tab = b.dataset.v; S.open = S.bundle = S.theme = null; S.tq = ""; S.q = ""; S.limit = 40; render(); scrollTo(0, 0); },
+  tab: (b) => { S.tab = b.dataset.v; S.open = S.bundle = S.theme = S.emo = null; S.tq = ""; S.q = ""; S.limit = 40; render(); scrollTo(0, 0); },
   open: (b) => { closeSheet(); S.back = scrollY; S.open = b.dataset.id; render(); scrollTo(0, 0); },
   back: () => { S.open = null; render(); scrollTo(0, S.back || 0); },
   more: () => { S.limit += 40; render(); },
@@ -971,11 +1175,27 @@ const ACT = {
   fWant: (b) => {
     const d = S.draft; d.read = b.dataset.v; d.err = "";
     if (d.photos.length < 2 || d.own) return go(d);
-    d.split ||= "one"; if (d.groups?.length !== d.photos.length) d.groups = d.photos.map((_, i) => i + 1);
+    if (d.groups?.length !== d.photos.length) d.groups = d.photos.map(() => 1);
     d.step = "aufteilen"; drawFlow(); $("#flow").scrollTop = 0;
   },
-  fSplit: (b) => { S.draft.split = b.dataset.v; S.draft.err = ""; drawFlow(); },
-  fGroup: (b) => { const d = S.draft, i = +b.dataset.v; d.groups[i] = (d.groups[i] % d.photos.length) + 1; drawFlow(); },
+  fSplit: (b) => { const d = S.draft; d.groups = d.photos.map((_, i) => (b.dataset.v === "one" ? 1 : i + 1)); d.err = ""; drawFlow(); },
+  fGroup: (b) => {
+    const d = S.draft, y = $("#flow").scrollTop, [i, g] = b.dataset.v.split(",").map(Number);
+    d.groups[i] = g; d.err = "";
+    // Lücken schliessen, damit die Artikel fortlaufend nummeriert sind
+    const used = [...new Set(d.groups)].sort((x, z) => x - z);
+    d.groups = d.groups.map((x) => used.indexOf(x) + 1);
+    drawFlow(); $("#flow").scrollTop = y;
+  },
+  fCrop: (b) => {
+    const d = S.draft, p = d.photos[+b.dataset.v], full = p.full || p.src || p.blob;
+    openCrop(full, p.crop, async (blob, crop) => {
+      const small = await shrink(blob);
+      URL.revokeObjectURL(p.url);
+      Object.assign(p, small, { src: blob, full, crop }); d.uploaded = null;
+      if (S.draft === d) drawFlow();
+    });
+  },
   fSplitText: () => { readFlow(); startSplit(S.draft); drawFlow(); $("#flow").scrollTop = 0; },
   splitAI,
   xPart: (b) => { S.draft.cur = +b.dataset.v; drawFlow(); },
@@ -983,7 +1203,7 @@ const ACT = {
   xBlock: (b) => { const d = S.draft, i = +b.dataset.v, p = d.parts[d.cur]; d.parts[d.cur] = p.includes(i) ? p.filter((n) => n !== i) : [...p, i]; d.err = ""; drawFlow(); },
   splitArticle: async (b) => {
     const a = get(b.dataset.id), photos = [];
-    for (const id of a.photos) try { const blob = await (await fetch(photoUrl(id))).blob(); photos.push({ blob, url: URL.createObjectURL(blob) }); } catch { /* dann ohne dieses Foto */ }
+    for (const id of a.photos) try { const blob = await photoBlob(id); photos.push({ blob, url: URL.createObjectURL(blob) }); } catch { /* dann ohne dieses Foto */ }
     const d = { ...fresh(!photos.length), photos, from: a.id, text: a.text, title: a.title, kind: a.kind, source: a.source, date: a.date, by: a.by, keepPhotos: !!photos.length };
     startSplit(d); openFlow(d);
   },
@@ -997,11 +1217,14 @@ const ACT = {
   tpSub: (b) => { const x = keepInput(), [id, s] = JSON.parse(b.dataset.v); x.topics = x.topics.map((c) => (c.theme !== id ? c : { ...c, subs: c.subs.includes(s) ? c.subs.filter((v) => v !== s) : [...c.subs, s] })); redrawPicker(); },
   tpAsk: (b) => { keepInput().adding = b.dataset.v; redrawPicker(); $("#tp-sub").focus(); },
   tpNewSub: () => { addTyped(keepInput()); redrawPicker(); },
-  tpNew: () => { addTyped(keepInput()); redrawPicker(); },
-  goTheme: (b) => { S.tab = "themen"; S.open = null; S.q = ""; S.theme = b.dataset.v; S.bundle = null; S.tq = S.sub = ""; S.limit = 40; render(); scrollTo(0, 0); },
+  tpNew: () => { addNew(keepInput()); redrawPicker(); },
+  goTheme: (b) => { S.tab = "themen"; S.open = null; S.q = ""; S.theme = b.dataset.v; S.bundle = S.emo = null; S.tq = S.sub = ""; S.limit = 40; render(); scrollTo(0, 0); },
+  byEmoji: (b) => saveSettings({ byEmoji: !!b.dataset.v }),
+  emo: (b) => { S.themeY = scrollY; S.emo = b.dataset.v; S.limit = 40; render(); scrollTo(0, 0); },
+  emoBack: () => { S.emo = null; render(); scrollTo(0, S.themeY || 0); },
   // Bündel
   bundle: (b) => { S.themeY = scrollY; S.bundle = b.dataset.v; render(); scrollTo(0, 0); },
-  goBundle: (b) => { S.tab = "themen"; S.open = null; S.theme = S.theme && S.theme !== "-" ? S.theme : null; S.themeY = 0; S.bundle = b.dataset.v; render(); scrollTo(0, 0); },
+  goBundle: (b) => { S.tab = "themen"; S.open = null; S.theme = S.theme && S.theme !== "-" ? S.theme : null; S.themeY = 0; S.emo = null; S.bundle = b.dataset.v; render(); scrollTo(0, 0); },
   bundleBack: () => { S.bundle = null; render(); scrollTo(0, S.themeY || 0); },
   moreBundles: () => { S.moreBundles = !S.moreBundles; render(); },
   editBundle: (b) => bundleSheet(bundleBy(b.dataset.v)),
@@ -1023,7 +1246,7 @@ const ACT = {
     readFlow(); const d = S.draft; d.err = "";
     if (d.step === "auszug") return finishSplit(d);
     if (d.step === "aufteilen") {
-      const groups = d.split === "many" ? [...new Set(d.groups)].sort((a, b) => a - b).map((n) => d.photos.filter((_, i) => d.groups[i] === n)) : [d.photos];
+      const groups = [...new Set(d.groups)].sort((a, b) => a - b).map((n) => d.photos.filter((_, i) => d.groups[i] === n));
       if (groups.some((g) => g.length > perArticle())) { d.err = `Pro Artikel sind ${perArticle()} Fotos möglich. Teile sie auf oder entferne welche.`; return drawFlow(); }
       if (groups.length > 1) {
         d.rest = [...groups.slice(1).map((photos) => ({ ...newDraft(false), photos, own: true, read: d.read })), ...d.rest];
@@ -1033,6 +1256,7 @@ const ACT = {
     }
     if (d.step === "text" && !d.title.trim()) { d.err = "Ein Titel fehlt noch."; drawFlow(); return $("#f-title").focus(); }
     if (d.step === "behalten" && !assets) d.keepPhotos = false;
+    if (d.step === "thema") addNew(d);
     d.step = STEPS[STEPS.indexOf(d.step) + 1];
     if (d.step === "behalten" && !assets) d.keepPhotos = false;
     drawFlow(); $("#flow").scrollTop = 0;
@@ -1043,12 +1267,42 @@ const ACT = {
   sub: (b) => { S.sub = b.dataset.v; render(); },
   sortAI, aiPatterns,
   editTheme: (b) => editThemeSheet(settings.themes.find((t) => t.id === b.dataset.v)),
-  tEmoji: (b) => editThemeSheet(null, { ...readThemeForm(), emoji: b.dataset.v }),
+  tEmoji: (b) => {
+    const { icon, ...d } = readThemeForm(), v = b.dataset.v, y = $("#sheet").scrollTop;
+    editThemeSheet(null, { ...d, picked: true, ...(v === "icon" ? { emoji: "", icon } : v === "letters" ? { emoji: "", icon: letterIcon(d.name) } : { emoji: v }) }); $("#sheet").scrollTop = y;
+  },
+  tDraw: async () => {
+    const d = readThemeForm();
+    if (!d.name) { $("#tName").focus(); return toast("Gib zuerst einen Namen ein."); }
+    editThemeSheet(null, { ...d, busy: true });
+    const shown = editThemeSheet.d;
+    let icon = null, err;
+    try { icon = cleanIcon(await sample.json(DRAW(d.name))); } catch (e) { err = e; }
+    if (editThemeSheet.d !== shown || !$("#tName")) return;
+    const { busy, ...now } = readThemeForm();
+    editThemeSheet(null, icon ? { ...now, emoji: "", icon, picked: true } : now);
+    if (!icon) toast(err ? aiError(err) : "Die Zeichnung ist nicht gelungen. Versuch es nochmals.");
+  },
+  eEmoji: (b) => { readEdit(); S.edit.emoji = b.dataset.v; redrawPicker(); },
   delTheme: (b) => { const old = settings.themes; if (saveSettings({ themes: old.filter((t) => t.id !== b.dataset.v) })) { closeSheet(); toast("Thema gelöscht.", "Rückgängig", () => saveSettings({ themes: old }), 7000); } },
   // Detail
   editArticle: (b) => editSheet(get(b.dataset.id)), pickTheme: (b) => editSheet(get(b.dataset.id), true),
   eKind: (b) => { readEdit(); S.edit.kind = b.dataset.v; redrawPicker(); },
-  zoom: (b) => sheet(`${sheetHead("Foto")}<img class="big" src="${h(photoUrl(b.dataset.v))}" alt="Foto in voller Grösse"><div class="btns"><button class="btn del" data-act="dropPhoto" data-id="${h(b.dataset.id)}" data-v="${h(b.dataset.v)}">Dieses Foto löschen</button></div>`),
+  zoom: (b) => sheet(`${sheetHead("Foto")}<img class="big" src="${h(photoUrl(b.dataset.v))}" alt="Foto in voller Grösse"><div class="btns"><button class="btn" data-act="cropPhoto" data-id="${h(b.dataset.id)}" data-v="${h(b.dataset.v)}">Zuschneiden oder drehen</button><button class="btn del" data-act="dropPhoto" data-id="${h(b.dataset.id)}" data-v="${h(b.dataset.v)}">Dieses Foto löschen</button></div>`),
+  cropPhoto: async (b) => {
+    const { id } = get(b.dataset.id), old = b.dataset.v;
+    let source;
+    closeSheet();
+    try { source = await photoBlob(old); } catch { return toast("Das Foto liess sich nicht öffnen. Versuch es nochmals."); }
+    openCrop(source, null, async (blob) => {
+      const { id: made } = await assets.upload((await shrink(blob)).blob), swap = (from, to) => { const a = get(id); return change(a, { photos: a.photos.map((p) => (p === from ? to : p)) }); };
+      await swap(old, made);
+      if (!get(id)?.photos.includes(made)) return assets.delete(made).catch(() => {});
+      // Das alte Foto erst löschen, wenn «Rückgängig» nicht mehr möglich ist
+      const t = setTimeout(() => assets.delete(old).catch(() => {}), 8000);
+      toast("Foto zugeschnitten.", "Rückgängig", () => { clearTimeout(t); swap(made, old).then(() => assets.delete(made).catch(() => {})); }, 7000);
+    });
+  },
   dropPhoto: (b) => {
     const { id, photos } = get(b.dataset.id), gone = b.dataset.v, at = photos.indexOf(gone);
     closeSheet(); if (at < 0) return;
@@ -1093,6 +1347,28 @@ async function useKey(key) {
   render(); toast(key ? "Schlüssel gespeichert. Die KI ist jetzt an." : "Schlüssel entfernt.");
 }
 Object.assign(ACT, {
+  cropClose: () => $("#crop").close(),
+  cropTurn: () => { const { x, y, w, h: hi } = crop.box; crop.turn = (crop.turn + 1) % 4; crop.box = { x: 1 - y - hi, y: x, w: hi, h: w }; drawCrop(); },
+  cropAll: () => { crop.box = { ...WHOLE }; placeCrop(); },
+  cropDone: async (b) => {
+    const { source, turn, box, done } = crop, whole = !turn && box.w > 0.995 && box.h > 0.995;
+    b.disabled = true; b.textContent = "Schneidet zu …";
+    try { await done(whole ? source : await cutImage(source, { turn, box }, 4000, 0.92), { turn, box }); }
+    catch { toast("Das Zuschneiden hat nicht geklappt. Das Foto bleibt, wie es war."); }
+    $("#crop").close();
+  },
+  share: (b) => { share = { id: b.dataset.id, photos: false, full: false, notes: false, files: null }; shareSheet(); },
+  sharePhotos: (b) => { share.photos = !!b.dataset.v; shareSheet(); if (share.photos && !share.files) loadShareFiles(); },
+  shareSend: async () => {
+    const a = get(share.id), files = share.photos ? share.files : null;
+    try { await navigator.share({ title: a.title, text: shareText(a, share), ...(files && { files }) }); closeSheet(); }
+    catch (e) { if (e.name !== "AbortError") toast("Das Weiterleiten geht hier nicht. Kopiere stattdessen den Text."); }
+  },
+  shareSave: () => share.files.forEach((f, i) => setTimeout(() => download(f), i * 400)),
+  shareCopy: async () => {
+    try { await navigator.clipboard.writeText(shareText(get(share.id), share)); toast("Text kopiert."); }
+    catch { toast("Kopieren ist hier nicht erlaubt."); }
+  },
   backupSave: async () => {
     if (!loaded) return toast("Deine Daten werden noch geladen. Einen Moment noch.");
     try { backupFile = await buildBackup(); } catch { return toast("Die Sicherung konnte nicht erstellt werden. Versuch es nochmals."); }
@@ -1131,12 +1407,12 @@ const FORM = {
   keepOwn: (f) => keepFor(get(f.dataset.id), +$("#ownDays").value),
   bundle: (f) => { if (setBundle(f.dataset.key, { name: $("#bName").value.trim(), emoji: f.dataset.emoji })) closeSheet(); },
   term: () => saveSettings({ term: +$("#tDays").value }) && closeSheet(),
-  theme: () => { const d = readThemeForm(); if (!d.name) return; const same = findTheme(d.name); if (same && same.id !== d.id) return toast("Dieses Thema gibt es schon."); const themes = d.id ? settings.themes.map((t) => (t.id === d.id ? d : t)) : [...settings.themes, { ...d, id: uid() }]; if (saveSettings({ themes })) closeSheet(); },
+  theme: () => { const { picked, busy, ...d } = readThemeForm(); if (!d.name) return; const same = findTheme(d.name); if (same && same.id !== d.id) return toast("Dieses Thema gibt es schon."); const themes = d.id ? settings.themes.map((t) => (t.id === d.id ? d : t)) : [...settings.themes, { ...d, id: uid() }]; if (saveSettings({ themes })) closeSheet(); },
   article: () => {
     readEdit(); const e = S.edit; addTyped(e);
     const { topics, themes } = settle(e.topics), a = get(e.id);
     if (themes.length !== settings.themes.length || JSON.stringify(themes) !== JSON.stringify(settings.themes)) { if (!saveSettings({ themes })) return; }
-    change(a, e.only ? { topics } : { kind: e.kind, title: e.title || "Ohne Titel", source: e.source, date: e.date, a1: e.a1, a2: e.a2, text: e.text, tags: e.tags, topics });
+    change(a, e.only ? { topics } : { kind: e.kind, emoji: e.emoji, title: e.title || "Ohne Titel", source: e.source, date: e.date, a1: e.a1, a2: e.a2, text: e.text, tags: e.tags, topics });
     closeSheet(); toast("Gespeichert.");
   },
   note: (f) => { const a = get(f.dataset.id), t = $("#eNote").value.trim(); if (t) change(a, { notes: a.notes.map((n) => (n.id === f.dataset.v ? { ...n, t } : n)) }); closeSheet(); },
@@ -1147,11 +1423,18 @@ document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.
 document.addEventListener("submit", (e) => { e.preventDefault(); FORM[e.target.dataset.form]?.(e.target); });
 document.addEventListener("input", (e) => {
   if (e.target.matches("textarea[data-grow]")) grow(e.target.parentNode);
+  if (e.target.id === "tName" && !editThemeSheet.d.picked) {
+    // Solange nichts gewählt ist, folgt das Symbol dem Namen
+    const { icon, ...d } = editThemeSheet.d, name = e.target.value.trim();
+    editThemeSheet.d = { ...d, ...(name ? symbolFor(name) : { emoji: "💡" }) };
+  }
+  if (e.target.id === "tName") { Object.assign(symbolPicker.o, { now: editThemeSheet.d, words: e.target.value.trim() }); $("#symhits").innerHTML = symbolHits(symbolPicker.o, $("#symq").value.trim()); }
+  if (e.target.id === "symq") $("#symhits").innerHTML = symbolHits(symbolPicker.o, e.target.value.trim());
   if (e.target.id === "q") { S.q = e.target.value; $("#hits").innerHTML = S.q.trim() ? results() : themeGrid(); }
   if (e.target.id === "tq") { S.tq = e.target.value; const t = themeBy(S.theme); $("#tbody").innerHTML = themeBody(themeItems(t), t); }
   if (e.target.id === "f-days") { const n = +e.target.value; if (n >= 1 && n <= 3650) { S.draft.term = Math.round(n); e.target.closest(".tiles").querySelectorAll("button.opt").forEach((b) => b.setAttribute("aria-pressed", "false")); e.target.closest(".opt").style.borderColor = "var(--ink)"; } }
 });
-document.addEventListener("change", (e) => { if (e.target.id === "name") saveSettings({ name: e.target.value.trim() }); });
+document.addEventListener("change", (e) => { if (e.target.dataset.share) { share[e.target.dataset.share] = e.target.checked; const y = $("#sheet").scrollTop; shareSheet(); $("#sheet").scrollTop = y; } if (e.target.id === "name") saveSettings({ name: e.target.value.trim() }); });
 $("#cam").addEventListener("change", (e) => addFiles(e.target));
 $("#pick").addEventListener("change", (e) => addFiles(e.target));
 addEventListener("claude:export", (e) => { if ($("#list")) e.detail.setRows("#list", all().map((a) => ({ Titel: a.title, Thema: topic(a), Quelle: a.source, "Worum es geht": a.a1, "Was du mitnimmst": a.a2, Notizen: a.notes.map((n) => n.t).join(" / "), Löschfrage: a.reviewAt ? day(a.reviewAt) : "" }))); });
@@ -1170,7 +1453,7 @@ async function boot(saved) {
   if (saved?.draft) S.draft = { ...newDraft(true), ...saved.draft, busy: false, photos: [] };
   window.claude?.hot?.snapshot?.(() => {
     if ($("#flow").open) readFlow();
-    const { photos, uploaded, busy, rest, groups, split, ...d } = S.draft || {};
+    const { photos, uploaded, busy, rest, groups, ...d } = S.draft || {};
     return { tab: S.tab, open: S.open, theme: S.theme, sub: S.sub, bundle: S.bundle, draft: S.draft && (d.title || d.text) ? { ...d, manual: true, step: d.step === "fotos" ? "text" : d.step, keepPhotos: false } : null };
   });
   const slow = setTimeout(() => { notice = "Deine Daten sind gerade nicht erreichbar. Sobald die Verbindung steht, erscheinen sie hier."; ready(); }, 10000);
