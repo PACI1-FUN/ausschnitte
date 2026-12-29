@@ -306,7 +306,7 @@ function render() {
 $("#view").addEventListener("focusout", () => setTimeout(() => render.dirty && render(), 300));
 
 const viewWelcome = () => `<div class="welcome">
-  <div class="dz-markrow" style="margin:0"><div class="mark"><svg viewBox="0 0 100 100" width="22" aria-hidden="true"><g fill="none" stroke-width="10">${ringArcs()}<path d="M32 51l13 13 24-27" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></g></svg>DAYEZO Ausschnitte</div>${DZ.chip()}</div>
+  <div class="dz-markrow" style="margin:0"><div class="mark"><svg viewBox="0 0 100 100" width="22" aria-hidden="true"><g fill="none" stroke-width="10">${ringArcs()}<path d="M32 51l13 13 24-27" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></g></svg>DAYEZO ${DZ.app("Ausschnitte")}</div>${DZ.chip()}</div>
   <div class="pic">${ART.slice(ART.indexOf("</svg>") + 6).replace('class="art" ', "").replace('viewBox="0 0 390 132" preserveAspectRatio="xMidYMax slice"', 'viewBox="20 -14 350 146" preserveAspectRatio="xMidYMax meet"')}</div>
   <h1>Dein Zeitungsstapel, endlich sortiert 📰</h1>
   <p>Fotografiere Artikel und Notizen. Die App liest den Text, fasst ihn zusammen und legt ihn beim richtigen Thema ab.</p>
@@ -368,7 +368,7 @@ function viewToday() {
   const hr = new Date().getHours(), hi = hr < 11 ? "Guten Morgen" : hr < 18 ? "Hallo" : "Guten Abend";
   const themes = new Set(items.flatMap((a) => topicsOf(a).map((x) => x.theme))).size;
   const next = items.filter((a) => a.reviewAt > Date.now()).sort((a, b) => a.reviewAt - b.reviewAt)[0];
-  return `<p class="app-name">Ausschnitte</p>${head(`${hi}${settings.name ? ", " + h(settings.name) : ""} ✂️`)}<p class="mute">${new Date().toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" })}</p>
+  return `<p class="app-name">${DZ.app("Ausschnitte")}</p>${head(`${hi}${settings.name ? ", " + h(settings.name) : ""} ✂️`)}<p class="mute">${new Date().toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" })}</p>
   ${notice ? `<div class="info"><span>${h(notice)}</span></div>` : ""}
   <section class="hero"><div class="txt"><h2>${due.length ? "Zeit zum Aufräumen 🧹" : items.length ? "Alles sortiert ☕" : "Noch ganz leer ✂️"}</h2>
     <p>${items.length ? `${items.length} Artikel${themes ? " in " + plural(themes, "Thema", "Themen") : ""}` : "Tippe unten auf das Plus"}</p></div>
@@ -645,7 +645,7 @@ ${items.map((a, i) => `${i}. ${a.title}. ${a.a1.slice(0, 300) || a.text.slice(0,
 
 // ---------- Mehr ----------
 const viewMore = () => `${head("Mehr ⚙️")}
-  <p class="mute" style="margin:2px 0 14px">DAYEZO Ausschnitte</p>
+  <p class="mute" style="margin:2px 0 14px">DAYEZO ${DZ.app("Ausschnitte")}</p>
   ${sec("Aufräumen")}<section class="card pad"><b>Wann soll die App nachfragen?</b><p class="mute">Gilt für neue Artikel. Bei jedem Artikel kannst du die Frist einzeln ändern. Die Frage erscheint, wenn du die App öffnest.</p>
     <div class="chips wrap" style="margin-top:8px">${termChips(settings.term, "defTerm")}</div></section>
   ${sec("Persönlich")}<section class="card pad"><label for="name" style="margin-top:0">Wie heisst du?</label><input id="name" value="${h(settings.name)}" maxlength="40" autocomplete="given-name" placeholder="Für die Begrüssung"></section>

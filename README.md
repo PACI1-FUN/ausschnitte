@@ -20,7 +20,7 @@ Web-App, um Zeitungsartikel und Notizen zu fotografieren, nach Themen zu ordnen 
 - **Aufräumen:** Frage «Behalten oder löschen?» nach einer Frist, allgemein oder pro Artikel einstellbar
 - **Notizen** zu jedem Artikel
 - **Sicherung (nur Web-App):** unter **Mehr** alle Artikel mit Notizen, Fotos und Themen als Datei speichern und wieder laden, auch auf einem anderen Gerät
-- **Sprache:** Auswahl beim ersten Start und unter **Mehr** (Deutsch, Englisch, Französisch, Italienisch). Übersetzt sind bisher nur die Sprachauswahl und der DAYEZO-Eintrag
+- **Sprache:** Auswahl beim ersten Start und unter **Mehr** (Deutsch, Englisch, Französisch, Italienisch). Übersetzt sind bisher nur die Sprachauswahl, der DAYEZO-Eintrag und der Name der App
 - **Darstellung:** hell, dunkel oder wie das Gerät, unter **Mehr**. Ganz am Ende steht DAYEZO
 
 ## Datenschutz
