@@ -306,7 +306,7 @@ function render() {
 $("#view").addEventListener("focusout", () => setTimeout(() => render.dirty && render(), 300));
 
 const viewWelcome = () => `<div class="welcome">
-  <div class="mark"><svg viewBox="0 0 100 100" width="22" aria-hidden="true"><g fill="none" stroke-width="10">${ringArcs()}<path d="M32 51l13 13 24-27" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></g></svg>DAYEZO Ausschnitte</div>
+  <div class="dz-markrow" style="margin:0"><div class="mark"><svg viewBox="0 0 100 100" width="22" aria-hidden="true"><g fill="none" stroke-width="10">${ringArcs()}<path d="M32 51l13 13 24-27" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></g></svg>DAYEZO ${DZ.app("Ausschnitte")}</div>${DZ.chip()}</div>
   <div class="pic">${ART.slice(ART.indexOf("</svg>") + 6).replace('class="art" ', "").replace('viewBox="0 0 390 132" preserveAspectRatio="xMidYMax slice"', 'viewBox="20 -14 350 146" preserveAspectRatio="xMidYMax meet"')}</div>
   <h1>Dein Zeitungsstapel, endlich sortiert 📰</h1>
   <p>Fotografiere Artikel und Notizen. Die App liest den Text, fasst ihn zusammen und legt ihn beim richtigen Thema ab.</p>
@@ -368,7 +368,7 @@ function viewToday() {
   const hr = new Date().getHours(), hi = hr < 11 ? "Guten Morgen" : hr < 18 ? "Hallo" : "Guten Abend";
   const themes = new Set(items.flatMap((a) => topicsOf(a).map((x) => x.theme))).size;
   const next = items.filter((a) => a.reviewAt > Date.now()).sort((a, b) => a.reviewAt - b.reviewAt)[0];
-  return `<p class="app-name">Ausschnitte</p>${head(`${hi}${settings.name ? ", " + h(settings.name) : ""} ✂️`)}<p class="mute">${new Date().toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" })}</p>
+  return `<p class="app-name">${DZ.app("Ausschnitte")}</p>${head(`${hi}${settings.name ? ", " + h(settings.name) : ""} ✂️`)}<p class="mute">${new Date().toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" })}</p>
   ${notice ? `<div class="info"><span>${h(notice)}</span></div>` : ""}
   <section class="hero"><div class="txt"><h2>${due.length ? "Zeit zum Aufräumen 🧹" : items.length ? "Alles sortiert ☕" : "Noch ganz leer ✂️"}</h2>
     <p>${items.length ? `${items.length} Artikel${themes ? " in " + plural(themes, "Thema", "Themen") : ""}` : "Tippe unten auf das Plus"}</p></div>
@@ -645,10 +645,11 @@ ${items.map((a, i) => `${i}. ${a.title}. ${a.a1.slice(0, 300) || a.text.slice(0,
 
 // ---------- Mehr ----------
 const viewMore = () => `${head("Mehr ⚙️")}
-  <p class="mute" style="margin:2px 0 14px">DAYEZO Ausschnitte</p>
+  <p class="mute" style="margin:2px 0 14px">DAYEZO ${DZ.app("Ausschnitte")}</p>
   ${sec("Aufräumen")}<section class="card pad"><b>Wann soll die App nachfragen?</b><p class="mute">Gilt für neue Artikel. Bei jedem Artikel kannst du die Frist einzeln ändern. Die Frage erscheint, wenn du die App öffnest.</p>
     <div class="chips wrap" style="margin-top:8px">${termChips(settings.term, "defTerm")}</div></section>
   ${sec("Persönlich")}<section class="card pad"><label for="name" style="margin-top:0">Wie heisst du?</label><input id="name" value="${h(settings.name)}" maxlength="40" autocomplete="given-name" placeholder="Für die Begrüssung"></section>
+  <div style="margin-top:12px"><button class="card row" style="width:100%" data-dz-open="lang" lang="${DZ.lang}" aria-haspopup="dialog"><span class="tile" style="background:var(--line)" aria-hidden="true">🌐</span><span><b class="ti">${DZ.t("lang")}</b><span class="st">${DZ.name}</span></span></button></div>
   ${sec("Themen")}<section class="card" style="padding:4px 16px">${settings.themes.map((t) => `<button class="set" data-act="editTheme" data-v="${h(t.id)}"><span><b>${mark(t)} ${h(t.name)}</b><span class="mute">${h(t.subs.join(", ") || "Keine Unterthemen")}</span></span><span class="mute">Ändern</span></button>`).join("")}</section>
   <div class="btns"><button class="btn sm" data-act="editTheme" data-v="">Neues Thema</button>${!mine.size && settings.hideExamples ? '<button class="btn sm" data-act="showEx">Beispiele zeigen</button>' : ""}</div>
   ${LOKAL ? `${sec("Sicherung")}<section class="card pad"><p class="mute">Deine Artikel liegen nur auf diesem Gerät. Speichere sie ab und zu als Datei, samt Notizen und Fotos. ${settings.backupAt ? `Letzte Sicherung: ${day(settings.backupAt)}.` : "Du hast noch keine Sicherung gespeichert."}</p>
@@ -656,7 +657,8 @@ const viewMore = () => `${head("Mehr ⚙️")}
   ${sec("Gut zu wissen")}<section class="card pad">${LOKAL ? `<p class="mute">${SHORT}</p><div class="btns"><button class="btn sm" data-act="help" data-v="privacy">Datenschutz und Hilfe</button></div></section>
   <details class="card" style="margin-top:20px;padding:4px 16px"><summary>Erweitert</summary><form data-form="key" style="padding-bottom:16px"><p class="mute">Mit einem eigenen Claude-API-Schlüssel liest die KI Fotos genauer, schreibt beide Teile der Zusammenfassung, ordnet zu und sucht Zusammenhänge. Fotos und Texte gehen dafür an Anthropic, und die Kosten laufen über dein API-Konto. Der Schlüssel bleibt in diesem Browser.</p>
     <label for="apiKey">API-Schlüssel</label><input id="apiKey" type="password" autocomplete="off" placeholder="${LOKAL.hasKey() ? "Gespeichert" : "sk-ant-…"}"><label class="ok"><input type="checkbox" id="apiOk" required><span>Ich bin einverstanden, dass Fotos, Texte und Notizen für die KI an Anthropic gehen.</span></label><div class="btns"><button class="btn sm pri">Speichern</button>${LOKAL.hasKey() ? '<button type="button" class="btn sm" data-act="dropKey">Entfernen</button>' : ""}</div></form></details>` : `<p class="mute">${SHORT}</p><div class="btns"><button class="btn sm" data-act="help" data-v="privacy">Datenschutz und Hilfe</button></div></section>`}
-  ${sec("Darstellung")}<div class="seg" role="group" aria-label="Darstellung">${[["light", "☀️ Hell"], ["dark", "🌙 Dunkel"], ["auto", "Wie das Gerät"]].map(([k, t]) => `<button data-act="look" data-v="${k}" aria-pressed="${look === k}">${t}</button>`).join("")}</div>`;
+  ${sec("Darstellung")}<div class="seg" role="group" aria-label="Darstellung">${[["light", "☀️ Hell"], ["dark", "🌙 Dunkel"], ["auto", "Wie das Gerät"]].map(([k, t]) => `<button data-act="look" data-v="${k}" aria-pressed="${look === k}">${t}</button>`).join("")}</div>
+  <div style="margin-top:22px"><button class="card row" style="width:100%" data-dz-open="dayezo" lang="${DZ.lang}" aria-haspopup="dialog"><span class="tile" style="background:var(--line)" aria-hidden="true">${DZ.mark(34)}</span><span><b class="ti">DAYEZO</b><span class="st">${DZ.t("claim")}</span></span></button></div>`;
 const termChips = (val, act) => TERMS.map(([d, t]) => chip(t, val === d, act, d)).join("") + chip(TERMS.some(([d]) => d === val) ? "Eigene Frist" : `${val} Tage`, !TERMS.some(([d]) => d === val), act, "own");
 
 // ---------- Sicherung ----------
@@ -1446,7 +1448,8 @@ function ringArcs() {
     return `<path d="M${p(i * 60 + 4)}A42 42 0 0 1 ${p(i * 60 + 56)}" stroke="${c}"/>`;
   }).join("");
 }
-function ready() { $("#splash").classList.add("off"); render(); if (loaded || !db) askConsent(); }
+function ready() { $("#splash").classList.add("off"); render(); if (loaded || !db) DZ.first(!settings.welcomed && !mine.size && !settings.noticeSeen, askConsent); }
+DZ.onChange = () => render();
 async function boot(saved) {
   $("#ring").innerHTML = ringArcs();
   if (saved?.tab) Object.assign(S, { tab: saved.tab, open: saved.open, theme: saved.theme, sub: saved.sub, bundle: saved.bundle || null });
