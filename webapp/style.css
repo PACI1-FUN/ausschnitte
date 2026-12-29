@@ -226,3 +226,48 @@ a.btn{color:inherit;text-decoration:none}
 #crop [data-grip=nw]{left:0;top:0;cursor:nwse-resize}#crop [data-grip=ne]{left:100%;top:0;cursor:nesw-resize}#crop [data-grip=sw]{left:0;top:100%;cursor:nesw-resize}#crop [data-grip=se]{left:100%;top:100%;cursor:nwse-resize}
 #crop [data-grip=n]{left:50%;top:0;cursor:ns-resize}#crop [data-grip=s]{left:50%;top:100%;cursor:ns-resize}#crop [data-grip=w]{left:0;top:50%;cursor:ew-resize}#crop [data-grip=e]{left:100%;top:50%;cursor:ew-resize}
 #crop .foot{padding:12px 0 24px;display:grid;gap:10px;position:relative;z-index:1;background:var(--bg)}
+
+/* Sprachauswahl und DAYEZO-Eintrag (Skript: DZ). Farben kommen aus den Variablen der App */
+.dz{--dz-text:var(--text,var(--ink));--dz-mute:var(--muted,var(--ink2,var(--mute)));--dz-soft:var(--chip,var(--soft,var(--line)));border:0;margin:0;padding:0;color:var(--dz-text);font:600 15px/1.45 Nunito,system-ui,sans-serif,"Noto Color Emoji";overflow-y:auto;overscroll-behavior:contain}
+.dz *{box-sizing:border-box}
+.dz button{font:inherit;color:inherit;border:0;cursor:pointer}
+.dz h1,.dz h2{font-family:Fredoka,system-ui,sans-serif,"Noto Color Emoji";font-weight:600;letter-spacing:0;margin:0;outline:0}
+.dz p{margin:0 0 10px;font-size:15px;color:inherit}
+.dz .dz-mute{color:var(--dz-mute);font-size:13.5px;margin:12px 4px 0}
+.dz .dz-rest{background:var(--dz-soft);border-radius:14px;padding:11px 14px;margin:12px 0 0;font-size:14px}
+.dz-start{width:100%;height:100%;max-width:none;max-height:none;background:var(--bg)}
+.dz-start[open]{display:flex;flex-direction:column}
+.dz-body,.dz-foot{width:100%;max-width:520px;margin:0 auto;padding:calc(24px + env(safe-area-inset-top,0px)) 20px 20px}
+.dz-body{flex:1 0 auto}
+.dz-foot{position:sticky;bottom:0;padding:12px 20px calc(20px + env(safe-area-inset-bottom,0px));background:var(--bg)}
+.dz-start h1{font-size:28px;line-height:1.15}.dz-start h1+p{color:var(--dz-mute);font-size:16px;margin:8px 0 16px}
+.dz-mark{display:flex;align-items:center;gap:7px;font:600 16px Fredoka,system-ui,sans-serif;letter-spacing:.04em;margin-bottom:10px}
+.dz-hello{position:relative;height:216px;margin:0 0 20px}
+.dz-hello span{position:absolute;padding:14px 22px;border-radius:24px;font:600 25px/1.2 Fredoka,system-ui,sans-serif;box-shadow:0 10px 26px rgb(0 0 0/.18);color:#fff}
+.dz-hello span::after{content:"";position:absolute;bottom:-9px;width:22px;height:20px;background:inherit}
+.dz-hello span:nth-child(odd)::after{left:22px;clip-path:polygon(0 0,100% 0,0 100%)}.dz-hello span:nth-child(even)::after{right:22px;clip-path:polygon(0 0,100% 0,100% 100%)}
+.dz-hello span:nth-child(1){left:14px;top:8px;transform:rotate(-5deg);background:#7A2BC4}
+.dz-hello span:nth-child(2){right:18px;top:28px;transform:rotate(5deg);background:#F26A5E;color:#16181D}
+.dz-hello span:nth-child(3){left:30px;top:118px;transform:rotate(3deg);background:#FFC65C;color:#16181D}
+.dz-hello span:nth-child(4){right:34px;top:132px;transform:rotate(-4deg);background:#4B3BB8}
+.dz-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dz .dz-tiles button{display:flex;align-items:center;gap:10px;min-width:0;min-height:66px;padding:10px;border:2.5px solid transparent;border-radius:16px;background:var(--card);box-shadow:var(--shadow);font-weight:800;text-align:left}
+.dz .dz-tiles [aria-pressed=true]{border-color:var(--dz-text)}
+.dz-tiles i{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--dz-soft);font-style:normal}
+.dz-sheet{width:100%;max-width:640px;max-height:90%;margin:auto auto 0;padding:20px 20px calc(24px + env(safe-area-inset-bottom,0px));background:var(--card);border-radius:26px 26px 0 0}
+.dz::backdrop{background:rgb(10 12 16/.5)}
+.dz-sheet .dz-tiles button{background:var(--dz-soft);box-shadow:none}.dz-sheet .dz-tiles i{background:var(--card)}
+.dz-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.dz-head h2{flex:1;display:flex;align-items:center;gap:10px;font-size:22px;line-height:1.2}
+.dz .dz-x{flex:none;width:44px;height:44px;padding:0;border-radius:50%;background:var(--dz-soft);font-size:16px;font-weight:800;text-align:center}
+.dz .dz-pri{display:block;width:100%;min-height:56px;padding:12px 18px;margin-top:16px;border-radius:18px;background:var(--dz-text);color:var(--bg);font-weight:800;font-size:17px;text-align:center}
+.dz-foot .dz-pri{margin:0}
+.dz .dz-claim{font:600 18px/1.3 Fredoka,system-ui,sans-serif}
+.dz-apps{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:20px 0;text-align:center;font-size:12px;line-height:1.25;color:var(--dz-mute)}
+.dz-apps div{min-width:0}.dz-apps img{display:block;width:52px;height:52px;margin:0 auto 6px;border-radius:12px}
+.dz-web{display:flex;align-items:center;gap:14px;min-height:76px;padding:12px;border-radius:16px;background:var(--dz-soft);color:inherit;text-decoration:none}
+.dz-web i{flex:none;width:52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:26px;font-style:normal;background:var(--card)}
+.dz-web b{display:block;font-size:16.5px;font-weight:800}.dz-web small{font-size:14px}.dz-off{color:var(--dz-mute)}
+.dz-markrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.dz-markrow>:first-child{margin-bottom:0}
+.dz-chip{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:22px;background:var(--card);box-shadow:var(--shadow);color:inherit;font:800 14px Nunito,system-ui,sans-serif,"Noto Color Emoji";cursor:pointer}
+@media(max-height:640px){.dz-hello{zoom:.55}}

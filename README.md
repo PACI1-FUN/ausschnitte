@@ -20,7 +20,8 @@ Web-App, um Zeitungsartikel und Notizen zu fotografieren, nach Themen zu ordnen 
 - **Aufräumen:** Frage «Behalten oder löschen?» nach einer Frist, allgemein oder pro Artikel einstellbar
 - **Notizen** zu jedem Artikel
 - **Sicherung (nur Web-App):** unter **Mehr** alle Artikel mit Notizen, Fotos und Themen als Datei speichern und wieder laden, auch auf einem anderen Gerät
-- **Darstellung:** hell, dunkel oder wie das Gerät, ganz unten unter **Mehr**
+- **Sprache:** Auswahl beim ersten Start und unter **Mehr** (Deutsch, Englisch, Französisch, Italienisch). Übersetzt sind bisher nur die Sprachauswahl und der DAYEZO-Eintrag
+- **Darstellung:** hell, dunkel oder wie das Gerät, unter **Mehr**. Ganz am Ende steht DAYEZO
 
 ## Datenschutz
 
@@ -51,9 +52,10 @@ Vor dem Lesen gleicht `lokal.js` Schatten aus, richtet schiefe Fotos gerade, ver
 - `webapp/` – die fertige Web-App, ohne Build-Schritt lesbar
   - `app.js`, `data.js`, `style.css` – App, Startthemen und Beispiele, Design. Beide Versionen nutzen dieselben Dateien
   - `emoji.js`, `symbole.js` – Emoji-Verzeichnis mit deutschen Suchwörtern, Suche und eigene Symbole
+  - `dayezo.js` – Sprachauswahl und DAYEZO-Eintrag (gleicher Baustein wie in Medikamente, Ferienplaner und Garten)
   - `lokal.js` – Speicher, Texterkennung und API-Zugang ausserhalb von Claude
   - `vendor/` – Tesseract.js 7.0.0 mit deutschen Sprachdaten, Anthropic SDK 1.18.0 (mit esbuild gebündelt)
-- `claude/index.html` – Startseite der Claude-Version, zusammen mit `app.js`, `data.js`, `emoji.js`, `symbole.js`, `style.css` und `assets/icon.svg`
+- `claude/index.html` – Startseite der Claude-Version, zusammen mit `app.js`, `data.js`, `emoji.js`, `symbole.js`, `dayezo.js`, `style.css` und `assets/icon.svg`
 - `assets/` – App-Icon hell, dunkel und getönt
 - `tools/build.py` – erneuert Icons, Manifest und Service Worker
 
