@@ -325,11 +325,12 @@ const ALERT = `<h2>Bitte beachten: Datenschutz</h2><p>${LOKAL
   : "Artikel und Notizen sind nur für dich sichtbar. Gespeicherte Fotos könnten auch Personen sehen, denen du die App zum Bearbeiten freigibst."} Fotografiere keine vertraulichen Unterlagen und keine Angaben über andere Personen, zum Beispiel Arztberichte oder Personalakten. ${LOKAL ? "An Claude gehen Inhalte nur, wenn du einen eigenen API-Schlüssel hinterlegst." : "Inhalte gehen erst an Claude, wenn du auf eine KI-Funktion tippst."}</p>`;
 const help = (title, items, open) => `<details class="card" ${open ? "open" : ""}><summary>${title}</summary><ul>${items.filter(Boolean).map((t) => `<li>${t}</li>`).join("")}</ul></details>`;
 const PRIVACY = [
+  "<b>Verantwortlich:</b> Iten, paci1@gmx.ch",
   LOKAL ? "<b>Speicherort:</b> Alles liegt nur in diesem Browser auf diesem Gerät. Es gibt kein Konto, keine Werbung und keine Auswertung." : "<b>Speicherort:</b> Artikel und Notizen liegen in deinem Claude-Konto und sind nur für dich sichtbar.",
   LOKAL && "<b>Datenverlust:</b> Löschst du die Browserdaten, ist alles weg. Safari kann Daten auch von sich aus löschen, wenn du die Seite länger nicht öffnest. Lege die App deshalb über Teilen → Zum Home-Bildschirm ab und nutze sie nur dort. Safari und Home-Bildschirm haben getrennte Ablagen. Speichere unter «Mehr» regelmässig eine Sicherung.",
-  LOKAL && "<b>Verbindungen:</b> Die App wird von GitHub Pages geladen. GitHub sieht dabei wie jeder Webserver deine IP-Adresse, aber nie deine Artikel oder Fotos.",
-  LOKAL ? "<b>Texterkennung:</b> Sie läuft auf deinem Gerät. Fotos werden dafür nicht verschickt." : "<b>KI:</b> Für Texterkennung, Zusammenfassung, Zuordnung und Zusammenhänge gehen Fotos oder Texte an Claude, aber nur, wenn du darauf tippst.",
-  LOKAL && "<b>KI:</b> Mit eigenem API-Schlüssel gehen Fotos, Texte und bei der Mustersuche auch deine Notizen an Anthropic. Ohne Schlüssel passiert das nie. Der Schlüssel liegt unverschlüsselt in diesem Browser.",
+  LOKAL && "<b>Verbindungen:</b> Die App wird von GitHub in den USA bereitgestellt, dabei wird deine IP-Adresse dorthin übermittelt. Deine Artikel oder Fotos gehen nicht an GitHub.",
+  LOKAL ? "<b>Texterkennung:</b> Sie läuft auf deinem Gerät. Fotos werden dafür nicht verschickt." : "<b>KI:</b> Für Texterkennung, Zusammenfassung, Zuordnung und Zusammenhänge gehen Fotos oder Texte an Claude (Anthropic, USA), aber nur, wenn du darauf tippst.",
+  LOKAL && "<b>KI:</b> Mit eigenem API-Schlüssel gehen Fotos, Texte und bei der Mustersuche auch deine Notizen an Anthropic in den USA. Ohne Schlüssel passiert das nie. Der Schlüssel liegt unverschlüsselt in diesem Browser.",
   LOKAL && "<b>Sicherung:</b> Die Datei enthält alle Artikel, Notizen und Fotos unverschlüsselt. Bewahre sie an einem Ort auf, den nur du öffnen kannst. Dein API-Schlüssel ist nicht darin.",
   "<b>Andere Personen:</b> Achte darauf, dass auf den Fotos keine vertraulichen Angaben über andere stehen.",
   "<b>Weiterleiten:</b> Wenn du einen Artikel weiterleitest, geht er an die App, die du auswählst. Ohne dein Antippen wird nichts verschickt.",

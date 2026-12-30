@@ -1,5 +1,5 @@
 // Macht die App offline nutzbar. Wird von tools/build.py erzeugt, nicht von Hand ändern.
-const CACHE = "ausschnitte-74ea7f40af";
+const CACHE = "ausschnitte-aabf9f4392";
 const CORE = ["./", "app.js", "apple-touch-icon.png", "data.js", "dayezo.js", "emoji.js", "favicon-32.png", "fonts/fonts.css", "fonts/fredoka-latin-600-normal.woff2", "fonts/nunito-latin-600-normal.woff2", "fonts/nunito-latin-800-normal.woff2", "icon-192.png", "icon-512.png", "index.html", "lokal.js", "manifest.webmanifest", "style.css", "symbole.js"];
 
 self.addEventListener("install", (e) => {
