@@ -26,8 +26,8 @@ async function photoBlob(id) {
 }
 
 // ---------- Zustand ----------
-const SETTINGS = { type: "settings", welcomed: false, hideExamples: false, name: "", term: 90, noticeSeen: false, kochen: true, rezepte: true, library: true, themes: START_THEMES, patterns: null, bundles: {}, abstracts: null };
-const S = { tab: "heute", open: null, edit: null, theme: null, sub: "", bundle: null, emo: null, moreBundles: false, tq: "", sort: "neu", q: "", limit: 40, draft: null, aiPatterns: null, busy: "" };
+const SETTINGS = { type: "settings", welcomed: false, hideExamples: false, name: "", term: 90, noticeSeen: false, library: true, themes: START_THEMES, patterns: null, bundles: {}, abstracts: null };
+const S = { tab: "heute", open: null, edit: null, theme: null, sub: "", bundle: null, emo: null, moreBundles: false, folds: {}, tq: "", sort: "neu", q: "", limit: 40, draft: null, aiPatterns: null, busy: "" };
 let settings = structuredClone(SETTINGS);
 let mine = new Map();
 let samples = new Map(EXAMPLES.map((a) => [a.id, structuredClone(a)]));
@@ -40,6 +40,9 @@ const get = (id) => mine.get(id) || samples.get(id);
 const themeBy = (id) => settings.themes.find((t) => t.id === id);
 const topicsOf = (a) => (a.topics || []).map((x) => ({ ...x, t: x.name ? x : themeBy(x.theme) })).filter((x) => x.t);
 const inTheme = (a, id, sub) => (a.topics || []).some((x) => x.theme === id && (!sub || x.subs.includes(sub)));
+// Zuerst stehen die Grundthemen, die eigenen und alle mit Artikeln. Der Rest liegt eingeklappt unter «Weitere Themen».
+const ownTheme = (t) => !START_THEMES.some((o) => o.id === t.id) && !["kochen", "rezepte"].includes(t.id);
+const usedThemes = () => new Set(all().flatMap((a) => (a.topics || []).map((x) => x.theme)));
 const isDue = (a) => a.reviewAt && a.reviewAt <= Date.now();
 const label = (x) => x.t.name + (x.subs.length ? " › " + x.subs.join(", ") : "");
 const topic = (a) => topicsOf(a).map(label).join(" + ") || "Ohne Thema";
@@ -60,14 +63,8 @@ applyLook();
 function upgradeArticle({ theme, sub, ...a }) {
   return { ...a, topics: a.topics || (theme ? [{ theme, subs: sub ? [sub] : [] }] : []) };
 }
-// Kochen und Rezepte kamen später dazu: je einmal ergänzen, nach dem Löschen nicht wieder
 function upgradeSettings(v) {
-  const s = { ...structuredClone(SETTINGS), ...structuredClone(v), kochen: true, rezepte: true, library: true };
-  for (const [id, after] of [["kochen", "essen"], ["rezepte", "kochen"]]) {
-    const add = structuredClone(START_THEMES.find((t) => t.id === id));
-    if (!v[id] && !s.themes.some((t) => t.id === id || t.name.toLowerCase() === add.name.toLowerCase()))
-      s.themes.splice(s.themes.findIndex((t) => t.id === after) + 1 || s.themes.length, 0, add);
-  }
+  const s = { ...structuredClone(SETTINGS), ...structuredClone(v), library: true };
   if (!v.library) s.themes = withLibrary(s.themes);
   return s;
 }
@@ -273,6 +270,7 @@ function card(a) {
       <button class="open" data-act="open" data-id="${h(a.id)}"><span class="ti">${h(a.title)}</span><span class="st">${h(status)}</span></button>${askButton(a)}</div>
     <button class="open" data-act="open" data-id="${h(a.id)}" tabindex="-1" aria-label="Öffnen: ${h(a.title)}">${abstract(a)}</button></article>`;
 }
+const fold = (key, title, body, style = "") => `<details data-fold="${key}" ${S.folds[key] ? "open" : ""} ${style}><summary>${title}</summary>${body}</details>`;
 const list = (items) => `<div class="grid" id="list">${items.slice(0, S.limit).map(card).join("")}</div>${items.length > S.limit ? `<div class="btns"><button class="btn" data-act="more">Weitere ${items.length - S.limit} zeigen</button></div>` : ""}`;
 const sec = (t, pill) => `<div class="sec"><h2>${h(t)}</h2>${pill ? `<span class="pill">${h(pill)}</span>` : ""}</div>`;
 // Kopf der vier Hauptseiten, rechts immer die Hilfe
@@ -280,7 +278,7 @@ const head = (title) => `<div class="bar head"><h1>${title}</h1><button class="c
 const chip = (label, on, act, val) => `<button class="chip" aria-pressed="${!!on}" data-act="${act}" data-v="${h(val)}">${h(label)}</button>`;
 
 const HILL = '<path d="M0 86Q120 66 220 82T390 74V132H0z" fill="var(--pastel2)"/>';
-const ART = `<svg class="art hill" viewBox="0 0 390 132" preserveAspectRatio="none" aria-hidden="true">${HILL}</svg><svg class="art" viewBox="0 0 390 132" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+const ART = `<svg class="art hill" viewBox="0 0 390 132" preserveAspectRatio="none" aria-hidden="true">${HILL}</svg><svg class="art" viewBox="0 0 390 132" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
 <ellipse cx="205" cy="118" rx="150" ry="9" fill="rgb(120 85 0/.16)"/>
 <g transform="translate(92 20) rotate(-5 60 50)"><path d="M0 0h128v96H0z" fill="light-dark(#EBD9A0,#6B5B28)"/></g>
 <g transform="translate(100 14) rotate(3 60 50)"><path d="M0 0h122l10 98H8z" fill="light-dark(#fff,#D9D5C8)"/><path d="M12 12h98v11H13z" fill="#3A3A36"/><path d="M14 32h44l3 32H17z" fill="#FFCB1F"/><path d="M22 58l12-15 9 9 6-6 9 12z" fill="#B98A10"/><path d="M68 34h46M69 43h46M70 52h42M71 61h44M18 74h96M19 83h80" stroke="#B9B4A3" stroke-width="4" stroke-linecap="round"/></g>
@@ -306,15 +304,17 @@ function render() {
 }
 $("#view").addEventListener("focusout", () => setTimeout(() => render.dirty && render(), 300));
 
+// In der Web-App ohne eigenen Schlüssel gibt es keine KI
+const NO_KEY = () => LOKAL && !sample;
 const viewWelcome = () => `<div class="welcome">
   <div class="dz-markrow" style="margin:0"><div class="mark"><svg viewBox="0 0 100 100" width="22" aria-hidden="true"><g fill="none" stroke-width="10">${ringArcs()}<path d="M32 51l13 13 24-27" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></g></svg>DAYEZO ${DZ.app("Ausschnitte")}</div>${DZ.chip()}</div>
-  <div class="pic">${ART.slice(ART.indexOf("</svg>") + 6).replace('class="art" ', "").replace('viewBox="0 0 390 132" preserveAspectRatio="xMidYMax slice"', 'viewBox="20 -14 350 146" preserveAspectRatio="xMidYMax meet"')}</div>
+  <div class="pic">${ART.slice(ART.indexOf("</svg>") + 6).replace('class="art" ', "").replace('viewBox="0 0 390 132" preserveAspectRatio="xMidYMax meet"', 'viewBox="20 -14 350 146" preserveAspectRatio="xMidYMax meet"')}</div>
   <h1>Dein Zeitungsstapel, endlich sortiert 📰</h1>
-  <p>Fotografiere Artikel und Notizen. Die App liest den Text, fasst ihn zusammen und legt ihn beim richtigen Thema ab.</p>
+  <p>Fotografiere Artikel und Notizen. Die App liest den Text${sample || !LOKAL ? ", fasst ihn zusammen" : ""} und schlägt passende Themen vor.</p>
   <div class="chips wrap"><span class="pill">Text wird erkannt</span><span class="pill">Nach Themen geordnet</span><span class="pill">Räumt mit dir auf</span></div>
   <button class="btn pri" data-act="start">Ersten Artikel fotografieren</button>
   <button class="btn" data-act="demo">Mit Beispiel ansehen</button>${LOKAL ? '\n  <button class="btn" data-act="backupLoad">Sicherung laden</button>' : ""}
-  <p class="foot-note" style="margin:0">${SHORT} <button class="link" style="display:inline;padding:0" data-act="help" data-v="privacy">Hinweise zum Datenschutz</button></p></div>`;
+  <p class="foot-note" style="margin:0">${NO_KEY() ? "Zusammenfassungen wie in den Beispielen schreibt die KI. Dafür braucht es einen eigenen API-Schlüssel, den du später unter «Mehr» eintragen kannst. Alles andere geht ohne." : ""} <button class="link" style="display:inline;padding:0" data-act="help" data-v="privacy">Hinweise zum Datenschutz</button></p></div>`;
 
 // ---------- Hinweise und Hilfe ----------
 const SHORT = LOKAL
@@ -350,9 +350,10 @@ function askConsent() {
     document.body.append(d);
   }
   const part = (title, items) => `<h2>${title}</h2><ul>${items.filter(Boolean).map((t) => `<li>${t}</li>`).join("")}</ul>`;
-  d.innerHTML = `<div class="in"><div class="body"><h1 id="consentTitle" tabindex="-1">Datenschutz: bitte zuerst lesen 🔒</h1>
-    <section class="card pad alert">${ALERT.replace(/<h2>.*?<\/h2>/, "<h2>Das Wichtigste</h2>")}</section>${part("Im Detail", PRIVACY)}${part("Genauigkeit", ACCURACY)}${part("Urheberrecht", COPYRIGHT)}
-    <p class="mute" style="margin-top:16px">Du findest diese Hinweise jederzeit unter «Hilfe».</p></div><div class="foot"><button class="btn pri" data-act="noticeOk">Verstanden</button></div></div>`;
+  const points = LOKAL ? ["📱 Alles bleibt auf diesem Gerät.", "💾 Sichere es ab und zu unter «Mehr».", "🤫 Fotografiere nichts Vertrauliches."] : ["🔐 Deine Artikel siehst nur du.", "✨ An die KI geht nur, was du antippst.", "🤫 Fotografiere nichts Vertrauliches."];
+  d.innerHTML = `<div class="in"><div class="body"><h1 id="consentTitle" tabindex="-1">Datenschutz 🔒</h1><ul class="points">${points.map((t) => `<li>${t}</li>`).join("")}</ul>
+    <details><summary>Mehr lesen</summary><section class="card pad alert">${ALERT.replace(/<h2>.*?<\/h2>/, "<h2>Das Wichtigste</h2>")}</section>${part("Im Detail", PRIVACY)}${part("Genauigkeit", ACCURACY)}${part("Urheberrecht", COPYRIGHT)}
+    <p class="mute" style="margin-top:16px">Du findest diese Hinweise jederzeit unter «Hilfe».</p></details></div><div class="foot"><button class="btn pri" data-act="noticeOk">Verstanden</button></div></div>`;
   d.showModal(); $("#consentTitle").focus(); d.scrollTop = 0;
 }
 const helpSheet = (open) => sheet(`${sheetHead("Hilfe")}<div class="help"><section class="card pad alert">${ALERT}</section>
@@ -374,8 +375,8 @@ function viewToday() {
   <section class="hero"><div class="txt"><h2>${due.length ? "Zeit zum Aufräumen 🧹" : items.length ? "Alles sortiert ☕" : "Noch ganz leer ✂️"}</h2>
     <p>${items.length ? `${items.length} Artikel${themes ? " in " + plural(themes, "Thema", "Themen") : ""}` : "Tippe unten auf das Plus"}</p></div>
     ${ART}</section>
-  ${showing() ? `<div class="info"><span>Das sind Beispiele</span><button data-act="hideEx">Ausblenden</button></div>` : ""}
-  ${S.draft && !$("#flow").open ? `<div class="info"><span>Du hast einen angefangenen Artikel</span><span class="two-act"><button data-act="dropDraft">Verwerfen</button><button data-act="resume">Fortsetzen</button></span></div>` : ""}
+  ${showing() ? `<div class="info"><span>Das sind Beispiele${NO_KEY() ? ". Solche Zusammenfassungen schreibt die KI, dafür braucht es einen API-Schlüssel." : ""}</span><button data-act="hideEx">Ausblenden</button></div>` : ""}
+  ${S.draft && !$("#flow").open ? `<div class="info wrap"><span>Du hast einen angefangenen Artikel</span><span class="two-act"><button data-act="dropDraft">Verwerfen</button><button data-act="resume">Fortsetzen</button></span></div>` : ""}
   ${due.length ? `<div class="info"><span>Bei ${plural(due.length, "Artikel", "Artikeln")} ist die Frist abgelaufen</span><button data-act="dueList">Durchgehen</button></div>` : ""}
   ${!due.length && S.cleaned ? `<section class="card party" style="margin-top:16px">${confetti()}<big>🎉</big><h2>Alles erledigt!</h2><p class="mute">${next ? "Nächste Frage am " + day(next.reviewAt) : "Keine weiteren Fragen geplant"}</p></section>` : ""}
   ${items.length ? sec("Neueste Artikel", String(items.length)) + list(items) : `<div class="empty"><big>📸</big><h2>Noch keine Artikel</h2><p class="mute">Tippe auf das Plus und fotografiere deinen ersten Artikel.</p></div>`}
@@ -392,14 +393,15 @@ function themeGrid() {
   ${settings.byEmoji ? emojiGrid(items) : themeTiles(items)}`;
 }
 function themeTiles(items) {
-  const counts = new Map(settings.themes.map((t) => [t.id, items.filter((a) => inTheme(a, t.id)).length])), used = settings.themes.filter((t) => counts.get(t.id)), empty = settings.themes.filter((t) => !counts.get(t.id));
+  const counts = new Map(settings.themes.map((t) => [t.id, items.filter((a) => inTheme(a, t.id)).length])), front = (t) => counts.get(t.id) || ownTheme(t) || CORE.includes(t.id);
+  const main = settings.themes.filter(front).sort((a, b) => !counts.get(a.id) - !counts.get(b.id)), rest = settings.themes.filter((t) => !front(t));
   const tiles = (l) => l.map((t) => {
     const n = counts.get(t.id);
     return `<button class="card theme" data-act="theme" data-v="${h(t.id)}"><span class="tile">${mark(t)}</span><b>${h(t.name)}</b><small>${n ? plural(n, "Artikel", "Artikel") : "Noch leer"}${t.subs.length ? "<br>" + h(t.subs.slice(0, 3).join(", ")) + (t.subs.length > 3 ? " …" : "") : ""}</small></button>`;
   }).join("");
   const add = `<button class="card theme" data-act="editTheme" data-v=""><span class="tile">➕</span><b>Neues Thema</b><small>Mit eigenem Symbol</small></button>`;
-  return `${used.length ? sec("Deine Themen", String(used.length)) + `<div class="themes">${tiles(used)}${add}</div>` : ""}
-  ${empty.length ? sec(used.length ? "Weitere Themen" : "Alle Themen", String(empty.length)) + `<div class="themes">${tiles(empty)}${used.length ? "" : add}</div>` : ""}`;
+  return `${sec("Deine Themen", String(main.length))}<div class="themes">${tiles(main)}${add}</div>
+  ${rest.length ? fold("themen", `Weitere Themen (${rest.length})`, `<div class="themes">${tiles(rest)}</div>`, 'class="more"') : ""}`;
 }
 // Ein Artikel steht bei seinem eigenen Emoji und bei denen seiner Themen und Unterthemen
 function symbolsOf(a) {
@@ -651,7 +653,7 @@ const viewMore = () => `${head("Mehr ⚙️")}
     <div class="chips wrap" style="margin-top:8px">${termChips(settings.term, "defTerm")}</div></section>
   ${sec("Persönlich")}<section class="card pad"><label for="name" style="margin-top:0">Wie heisst du?</label><input id="name" value="${h(settings.name)}" maxlength="40" autocomplete="given-name" placeholder="Für die Begrüssung"></section>
   <div style="margin-top:12px"><button class="card row" style="width:100%" data-dz-open="lang" lang="${DZ.lang}" aria-haspopup="dialog"><span class="tile" style="background:var(--line)" aria-hidden="true">🌐</span><span><b class="ti">${DZ.t("lang")}</b><span class="st">${DZ.name}</span></span></button></div>
-  ${sec("Themen")}<section class="card" style="padding:4px 16px">${settings.themes.map((t) => `<button class="set" data-act="editTheme" data-v="${h(t.id)}"><span><b>${mark(t)} ${h(t.name)}</b><span class="mute">${h(t.subs.join(", ") || "Keine Unterthemen")}</span></span><span class="mute">Ändern</span></button>`).join("")}</section>
+  ${sec("Themen")}${fold("mehr", plural(settings.themes.length, "Thema", "Themen"), `${settings.themes.map((t) => `<button class="set" data-act="editTheme" data-v="${h(t.id)}"><span><b>${mark(t)} ${h(t.name)}</b><span class="mute">${h(t.subs.join(", ") || "Keine Unterthemen")}</span></span><span class="mute">Ändern</span></button>`).join("")}`, 'class="card" style="padding:4px 16px"')}
   <div class="btns"><button class="btn sm" data-act="editTheme" data-v="">Neues Thema</button>${!mine.size && settings.hideExamples ? '<button class="btn sm" data-act="showEx">Beispiele zeigen</button>' : ""}</div>
   ${LOKAL ? `${sec("Sicherung")}<section class="card pad"><p class="mute">Deine Artikel liegen nur auf diesem Gerät. Speichere sie ab und zu als Datei, samt Notizen und Fotos. ${settings.backupAt ? `Letzte Sicherung: ${day(settings.backupAt)}.` : "Du hast noch keine Sicherung gespeichert."}</p>
     <div class="btns"><button class="btn sm pri" data-act="backupSave" ${mine.size ? "" : "disabled"}>Sicherung speichern</button><button class="btn sm" data-act="backupLoad">Sicherung laden</button></div></section>` : ""}
@@ -660,7 +662,10 @@ const viewMore = () => `${head("Mehr ⚙️")}
     <label for="apiKey">API-Schlüssel</label><input id="apiKey" type="password" autocomplete="off" placeholder="${LOKAL.hasKey() ? "Gespeichert" : "sk-ant-…"}"><label class="ok"><input type="checkbox" id="apiOk" required><span>Ich bin einverstanden, dass Fotos, Texte und Notizen für die KI an Anthropic gehen.</span></label><div class="btns"><button class="btn sm pri">Speichern</button>${LOKAL.hasKey() ? '<button type="button" class="btn sm" data-act="dropKey">Entfernen</button>' : ""}</div></form></details>` : `<p class="mute">${SHORT}</p><div class="btns"><button class="btn sm" data-act="help" data-v="privacy">Datenschutz und Hilfe</button></div></section>`}
   ${sec("Darstellung")}<div class="seg" role="group" aria-label="Darstellung">${[["light", "☀️ Hell"], ["dark", "🌙 Dunkel"], ["auto", "Wie das Gerät"]].map(([k, t]) => `<button data-act="look" data-v="${k}" aria-pressed="${look === k}">${t}</button>`).join("")}</div>
   <div style="margin-top:22px"><button class="card row" style="width:100%" data-dz-open="dayezo" lang="${DZ.lang}" aria-haspopup="dialog"><span class="tile" style="background:var(--line)" aria-hidden="true">${DZ.mark(34)}</span><span><b class="ti">DAYEZO</b><span class="st">${DZ.t("claim")}</span></span></button></div>`;
-const termChips = (val, act) => TERMS.map(([d, t]) => chip(t, val === d, act, d)).join("") + chip(TERMS.some(([d]) => d === val) ? "Eigene Frist" : `${val} Tage`, !TERMS.some(([d]) => d === val), act, "own");
+// Fristen stehen überall in Monaten. Gespeichert sind Tage, ältere eigene Fristen bleiben, wie sie sind.
+const termText = (d) => (d === 365 ? "12 Monate" : d % 30 ? plural(d, "Tag", "Tage") : plural(d / 30, "Monat", "Monate"));
+const months = (n) => (+n === 12 ? 365 : Math.round(n) * 30), asMonths = (d) => (d === 365 ? 12 : d && d % 30 === 0 ? d / 30 : "");
+const termChips = (val, act) => TERMS.map(([d, t]) => chip(t, val === d, act, d)).join("") + chip(TERMS.some(([d]) => d === val) ? "Eigene Frist" : termText(val), !TERMS.some(([d]) => d === val), act, "own");
 
 // ---------- Sicherung ----------
 // Aufbau der Datei: eine Kopfzeile mit der Länge des JSON-Teils, dann der JSON-Teil, dann die Fotos hintereinander
@@ -751,7 +756,7 @@ const viewDetail = (a) => `<div class="detail"><div class="bar stay"><button cla
   <h1>${a.photos.length && !a.emoji ? "" : symbolOf(a) + " "}${h(a.title)}</h1><p class="mute" style="margin-top:6px">${h([a.kind, a.source, a.date].filter(Boolean).join(" · "))} · Abgelegt am ${day(a.created)}</p>
   <div class="meta">${topicsOf(a).map((x) => `<button class="chip" data-act="goTheme" data-v="${h(x.theme)}">${labelHtml(x)}</button>`).join("") || '<span class="pill">Ohne Thema</span>'}</div>
   <div class="pair"><button class="btn sm" data-act="pickTheme" data-id="${h(a.id)}">🗂️ Themen ändern</button><button class="btn sm" data-act="pin" data-id="${h(a.id)}" aria-pressed="${!!a.pinned}">${a.pinned ? "📌 Lösen" : "📌 Anheften"}</button><button class="btn sm wide" data-act="share" data-id="${h(a.id)}">📤 Weiterleiten</button></div>
-  ${a.a1 || a.a2 ? abstract(a) : `<section class="card pad" style="margin-top:16px"><b>Noch keine Zusammenfassung</b><div class="btns">${sample && a.text ? `<button class="btn sm pri" data-act="absAI" data-id="${h(a.id)}" ${S.busy ? "disabled" : ""}>${S.busy === "abs" ? "Fasst zusammen …" : "Mit KI schreiben"}</button>` : ""}<button class="btn sm" data-act="editArticle" data-id="${h(a.id)}">Selbst schreiben</button></div></section>`}
+  ${a.a1 || a.a2 ? abstract(a) + (NO_KEY() && a.by === "auto" && !a.a2 ? '<p class="mute" style="margin-top:8px">Das sind die ersten Sätze aus dem Text. Was du mitnimmst, ergänzt du unter «Bearbeiten».</p>' : "") : `<section class="card pad" style="margin-top:16px"><b>Noch keine Zusammenfassung</b><div class="btns">${sample && a.text ? `<button class="btn sm pri" data-act="absAI" data-id="${h(a.id)}" ${S.busy ? "disabled" : ""}>${S.busy === "abs" ? "Fasst zusammen …" : "Mit KI schreiben"}</button>` : ""}<button class="btn sm" data-act="editArticle" data-id="${h(a.id)}">Selbst schreiben</button></div></section>`}
   ${sec("Deine Notizen", a.notes.length ? String(a.notes.length) : "")}
   <section class="card pad"><textarea id="note" rows="2" placeholder="Was willst du dir merken?" aria-label="Neue Notiz"></textarea><div class="btns"><button class="btn sm pri" data-act="addNote" data-id="${h(a.id)}">Notiz speichern</button></div>
   ${a.notes.map((n) => `<div class="note"><div><p>${h(n.t)}</p><span class="mute">${day(n.at)}</span></div><button class="chip" data-act="editNote" data-id="${h(a.id)}" data-v="${h(n.id)}">Ändern</button></div>`).join("")}</section>
@@ -769,16 +774,18 @@ function askSheet(a) {
   const due = isDue(a);
   sheet(`${sheetHead(due ? "Noch behalten?" : "Wann wieder fragen?")}<p><b>${h(a.title)}</b></p><p class="mute">Abgelegt am ${day(a.created)}${a.keepPaper ? `. Das Papier liegt noch bei dir${a.place ? " (" + h(a.place) + ")" : ""}` : ""}.</p>
   <label>${due ? "Behalten und wieder fragen in" : "Fragen in"}</label><div class="chips wrap">${TERMS.map(([d, t]) => `<button class="chip" data-act="keep" data-id="${h(a.id)}" data-v="${d}">${t}</button>`).join("")}</div>
-  <form class="two" data-form="keepOwn" data-id="${h(a.id)}" style="align-items:end"><div><label for="ownDays">Eigene Frist in Tagen</label><input id="ownDays" type="number" min="1" max="3650" inputmode="numeric" required></div><button class="btn sm" style="height:48px">Übernehmen</button></form>
-  <div class="btns">${due ? `<button class="btn pri" data-act="keep" data-id="${h(a.id)}" data-v="${a.every || 90}">Behalten (${a.every || 90} Tage)</button>` : ""}<button class="btn del" data-act="${due ? "delete" : "askDelete"}" data-id="${h(a.id)}">Löschen</button></div>`);
+  <form class="two" data-form="keepOwn" data-id="${h(a.id)}" style="align-items:end"><div><label for="ownDays">Eigene Frist in Monaten</label><input id="ownDays" type="number" min="1" max="120" inputmode="numeric" required></div><button class="btn sm" style="height:48px">Übernehmen</button></form>
+  <div class="btns">${due ? `<button class="btn pri" data-act="keep" data-id="${h(a.id)}" data-v="${a.every || 90}">Nochmals ${termText(a.every || 90)} behalten</button>` : ""}<button class="btn del" data-act="${due ? "delete" : "askDelete"}" data-id="${h(a.id)}">Löschen</button></div>`);
 }
 const deleteSheet = (a) => sheet(`${sheetHead("Artikel löschen?")}<p>«${h(a.title)}» wird mit ${a.photos.length ? plural(a.photos.length, "Foto", "Fotos") + " und " : ""}allen Notizen entfernt.</p><div class="btns"><button class="btn del" data-act="delete" data-id="${h(a.id)}">Löschen</button><button class="btn" data-act="closeSheet">Behalten</button></div>`);
 // Themenwahl für neue und bestehende Artikel. x ist der Entwurf (S.draft) oder die Arbeitskopie (S.edit).
 function picker(x) {
   const chosen = topicsOf(x), fresh = chosen.filter((c) => c.name);
-  const own = (t) => !START_THEMES.some((o) => o.id === t.id), themes = [...settings.themes.filter(own), ...settings.themes.filter((t) => !own(t))];
+  const used = usedThemes(), front = (t) => used.has(t.id) || ownTheme(t) || CORE.includes(t.id) || chosen.some((c) => c.theme === t.id);
+  const themes = settings.themes.filter(front).sort((a, b) => ownTheme(b) - ownTheme(a)), rest = settings.themes.filter((t) => !front(t));
   const tile = (t, on) => `<button type="button" class="opt" aria-pressed="${on}" data-act="tpTheme" data-v="${h(t.id)}"><big>${mark(t)}</big><b>${h(t.name)}</b></button>`;
   return `<div class="tiles small">${fresh.map((c) => tile({ ...c, id: c.theme }, true)).join("")}${themes.map((t) => tile(t, chosen.some((c) => c.theme === t.id))).join("")}</div>
+    ${rest.length ? fold("wahl", `Weitere Themen (${rest.length})`, `<div class="tiles small" style="margin-top:0">${rest.map((t) => tile(t, false)).join("")}</div>`, 'class="more"') : ""}
     ${chosen.map((c) => { const subs = [...new Set([...(c.name ? [] : c.t.subs), ...c.subs])]; return `<label>${mark(c.t)} ${h(c.t.name)}: Unterthema</label><div class="chips wrap">${subs.map((s) => `<button type="button" class="chip" aria-pressed="${c.subs.includes(s)}" data-act="tpSub" data-v="${h(JSON.stringify([c.theme, s]))}">${h(`${subEmoji(s)} ${s}`.trim())}</button>`).join("")}${x.adding === c.theme ? "" : `<button type="button" class="chip" data-act="tpAsk" data-v="${h(c.theme)}">+ Neues</button>`}</div>${x.adding === c.theme ? `<div class="two" style="grid-template-columns:1fr auto;margin-top:8px"><input id="tp-sub" maxlength="40" placeholder="Neues Unterthema" aria-label="Neues Unterthema"><button type="button" class="btn sm" style="height:48px" data-act="tpNewSub">Hinzufügen</button></div>` : ""}`; }).join("")}
     <label for="tp-new">Eigenes Thema</label><div class="two" style="grid-template-columns:1fr auto"><input id="tp-new" maxlength="40" placeholder="z. B. Familie"><button type="button" class="btn sm" style="height:48px" data-act="tpNew">Hinzufügen</button></div>`;
 }
@@ -905,7 +912,10 @@ ${d.blocks.map((b, i) => `${i}. ${b.slice(0, 1500)}`).join("\n")}`, { signal: ab
 
 // ---------- Neuer Artikel ----------
 const STEPS = ["fotos", "text", "thema", "behalten", "frist"];
-const newDraft = (manual) => ({ step: manual ? "text" : "fotos", manual, photos: [], kind: manual ? "Notiz" : "Artikel", title: "", source: "", date: "", a1: "", a2: "", text: "", tags: [], emoji: "", topics: [], by: "manuell", rest: [], read: "", unsure: false, keepPaper: false, keepPhotos: !manual, place: "", term: settings.term, err: "", busy: false });
+// Getippte Notizen haben kein Papier und kein Bild, darum entfällt dort «Was willst du behalten?»
+const typed = (d) => !d.photos.length && d.kind === "Notiz";
+const stepsOf = (d) => STEPS.filter((s) => !(s === "fotos" && (d.manual || d.part)) && !(s === "behalten" && typed(d)));
+const newDraft = (manual) => ({ step: manual ? "text" : "fotos", manual, photos: [], kind: manual ? "Notiz" : "Artikel", title: "", source: "", date: "", a1: "", a2: "", text: "", tags: [], emoji: "", topics: [], by: "manuell", rest: [], read: "", unsure: false, keepPaper: true, keepPhotos: !manual, place: "", term: settings.term, err: "", busy: false });
 // Ein angefangener Artikel geht nicht verloren, sondern kommt danach an die Reihe
 const fresh = (manual) => { const old = S.draft; if (!old) return newDraft(manual); const { rest } = old; return { ...newDraft(manual), rest: [{ ...old, rest: [] }, ...rest] }; };
 function openFlow(d) { S.draft = d; const f = $("#flow"); drawFlow(); if (!f.open) f.showModal(); grow(f); }
@@ -917,7 +927,7 @@ function readFlow() {
 function drawFlow() {
   const d = S.draft, f = $("#flow");
   if (!d) return;
-  const steps = d.manual || d.part ? STEPS.slice(1) : STEPS, i = Math.max(0, steps.indexOf(d.step));
+  const steps = stepsOf(d), i = Math.max(0, steps.indexOf(d.step));
   const [body, foot] = FLOW[d.step](d);
   f.innerHTML = `<div class="in"><div class="bar">${(i > 0 || ["aufteilen", "auszug"].includes(d.step)) && !(d.step === "auszug" && d.from) && !d.busy ? `<button class="ico" data-act="fBack" aria-label="Zurück">${svg("back")}</button>` : ""}<div class="prog" role="progressbar" aria-label="Fortschritt" aria-valuemin="1" aria-valuemax="${steps.length}" aria-valuenow="${i + 1}"><i style="width:${((i + 1) / steps.length) * 100}%"></i></div><button class="ico" data-act="fClose" aria-label="Schliessen">${svg("close")}</button></div><div class="body">${d.rest.length ? `<p style="margin-bottom:12px"><span class="pill">Danach noch ${plural(d.rest.length, "Artikel", "Artikel")}</span></p>` : ""}${body}${d.err ? `<p class="err" role="alert">${h(d.err)}</p>` : ""}</div><div class="foot">${foot}</div></div>`;
   grow(f);
@@ -947,11 +957,11 @@ const FLOW = {
     : [`<h1>${d.by !== "manuell" ? "Stimmt das so? ✅" : "Was steht drin? ✍️"}</h1>
       ${d.photos.length ? `<div class="mini">${d.photos.map((p) => `<img src="${p.url}" alt="">`).join("")}</div>` : ""}
       ${d.by !== "manuell" && d.unsure ? '<p class="err">Auf diesem Foto war die Schrift schwer zu lesen. Prüfe den Text oder verwirf ihn und mach das Foto nochmals näher und mit mehr Licht.</p>' : ""}<div class="chips wrap" style="margin-top:10px">${["Artikel", "Notiz"].map((k) => chip(k, d.kind === k, "fKind", k)).join("")}</div>
-      <label for="f-title">Titel</label>${titleField("f-title", d.title)}<div class="two"><div><label for="f-source">Quelle</label><input id="f-source" value="${h(d.source)}" maxlength="100" placeholder="Zeitung, Heft"></div><div><label for="f-date">Erschienen</label><input id="f-date" value="${h(d.date)}" maxlength="60"></div></div>
+      <label for="f-title">Titel</label>${titleField("f-title", d.title)}${d.miss ? '<p class="err" id="f-miss" role="alert" style="margin-top:8px">Gib zuerst einen Titel ein.</p>' : ""}<div class="two"><div><label for="f-source">Quelle</label><input id="f-source" value="${h(d.source)}" maxlength="100" placeholder="Zeitung, Heft"></div><div><label for="f-date">Erschienen</label><input id="f-date" value="${h(d.date)}" maxlength="60"></div></div>
       <label for="f-text">${d.by !== "manuell" && d.photos.length ? "Erkannter Text" : "Text"}</label><textarea id="f-text" rows="7" maxlength="60000">${h(d.text)}</textarea>${d.by !== "manuell" && d.photos.length && d.text ? '<div class="btns" style="margin-bottom:4px"><button class="btn sm" data-act="fClear">Erkannten Text verwerfen</button></div>' : ""}
       ${!d.part && blocksOf(d.text).length > 1 ? (findRecipe(blocksOf(d.text)) ? `<div class="card pad alert" style="margin-top:12px"><b>Hier steckt auch ein Rezept drin 📖</b><p>Du kannst es als eigenen Eintrag ablegen, mit eigenen Themen.</p><div class="btns"><button class="btn sm pri" data-act="fSplitText">In Einträge aufteilen</button></div></div>` : `<div class="btns" style="margin-bottom:4px"><button class="btn sm" data-act="fSplitText">✂️ In mehrere Einträge aufteilen</button></div>`) : ""}
       ${sample ? `<div class="btns" style="margin-bottom:4px"><button class="btn sm" data-act="fSum">Mit KI zusammenfassen und zuordnen</button></div>` : ""}
-      <label for="f-a1">Worum es geht</label><textarea id="f-a1" data-grow rows="3" maxlength="700">${h(d.a1)}</textarea><label for="f-a2">Was du mitnimmst</label><textarea id="f-a2" data-grow rows="3" maxlength="700">${h(d.a2)}</textarea>`, next()],
+      ${NO_KEY() && d.by === "auto" ? '<p class="mute" style="margin-top:16px">Unten stehen die ersten Sätze aus dem Text. Eine richtige Zusammenfassung schreibt die KI mit einem eigenen API-Schlüssel («Mehr» → «Erweitert»), oder du schreibst sie selbst.</p>' : ""}<label for="f-a1">Worum es geht</label><textarea id="f-a1" data-grow rows="3" maxlength="700">${h(d.a1)}</textarea><label for="f-a2">Was du mitnimmst</label><textarea id="f-a2" data-grow rows="3" maxlength="700" placeholder="Freiwillig: Was willst du dir merken?">${h(d.a2)}</textarea>`, next()],
   thema: (d) => {
     return [`<h1>Wohin gehört das? 🗂️</h1><p class="mute" style="margin-top:6px">${d.suggested ? `Vorschlag${d.by === "auto" ? " aus dem Text" : " der KI"}: ${h(d.suggested)}. ` : ""}Tippe alle Themen an, die passen.</p>
       ${sample && (!d.suggested || d.by === "auto") && (d.text || d.title) ? `<div class="btns"><button class="btn sm" data-act="fSuggest" ${d.busy ? "disabled" : ""}>${d.busy ? "Überlegt …" : "Von der KI zuordnen lassen"}</button></div>` : ""}${picker(d)}`,
@@ -963,7 +973,7 @@ const FLOW = {
     return [`<h1>Was willst du behalten? 📥</h1><p class="mute" style="margin-top:6px">Text und Zusammenfassung bleiben immer in der App.</p><div class="tiles">${opts.map(([p, f, e, b, s]) => `<button class="opt" aria-pressed="${d.keepPaper === !!p && (d.keepPhotos && !!d.photos.length) === !!f}" data-act="fKeep" data-v="${p}${f}" ${f && !assets ? "disabled" : ""}><big>${e}</big><b>${b}</b><small>${s}</small></button>`).join("")}</div>
       ${!assets && d.photos.length ? '<p class="mute" style="margin-top:12px">Fotos lassen sich in dieser Ansicht nicht speichern.</p>' : ""}${d.keepPaper ? `<label for="f-place">Wo liegt das Papier?</label><input id="f-place" value="${h(d.place)}" maxlength="80" placeholder="z. B. Ordner Küche">` : ""}`, next()];
   },
-  frist: (d) => [`<h1>Wann soll ich nachfragen? ⏰</h1><p class="mute" style="margin-top:6px">Dann entscheidest du, ob der Artikel bleibt oder gelöscht wird.</p><div class="tiles">${TERMS.map(([n, t]) => `<button class="opt" aria-pressed="${d.term === n}" data-act="fTerm" data-v="${n}"><big>${{ 30: "🌙", 90: "🍂", 180: "🌗", 365: "🗓️", 0: "♾️" }[n]}</big><b>${n ? "In " + t.replace("Monate", "Monaten") : t}</b><small>${n ? day(Date.now() + n * DAY) : "Bleibt, bis du ihn löschst"}</small></button>`).join("")}<div class="opt" aria-pressed="${!TERMS.some(([n]) => n === d.term)}" style="border-color:${TERMS.some(([n]) => n === d.term) ? "" : "var(--ink)"}"><label for="f-days" style="margin:0">Eigene Frist in Tagen</label><input id="f-days" type="number" min="1" max="3650" inputmode="numeric" value="${TERMS.some(([n]) => n === d.term) ? "" : d.term}"></div></div>`,
+  frist: (d) => [`<h1>Wann soll ich nachfragen? ⏰</h1><p class="mute" style="margin-top:6px">Dann entscheidest du, ob der Artikel bleibt oder gelöscht wird.</p><div class="tiles">${TERMS.map(([n, t]) => `<button class="opt" aria-pressed="${d.term === n}" data-act="fTerm" data-v="${n}"><big>${{ 30: "🌙", 90: "🍂", 180: "🌗", 365: "🗓️", 0: "♾️" }[n]}</big><b>${n ? "In " + t.replace("Monate", "Monaten") : t}</b><small>${n ? day(Date.now() + n * DAY) : "Bleibt, bis du ihn löschst"}</small></button>`).join("")}<div class="opt" aria-pressed="${!TERMS.some(([n]) => n === d.term)}" style="border-color:${TERMS.some(([n]) => n === d.term) ? "" : "var(--ink)"}"><label for="f-days" style="margin:0">Eigene Frist in Monaten</label><input id="f-days" type="number" min="1" max="120" inputmode="numeric" value="${TERMS.some(([n]) => n === d.term) ? "" : asMonths(d.term)}" placeholder="${TERMS.some(([n]) => n === d.term) ? "" : termText(d.term)}"></div></div>`,
     `<button class="btn pri" data-act="fSave" ${d.busy ? "disabled" : ""}>${d.busy ? "Speichert …" : "Artikel ablegen"}</button>`],
 };
 const perArticle = () => Math.min(canImages || 6, 6), maxShots = () => 12;
@@ -1065,7 +1075,7 @@ async function saveDraft() {
     if (d.keepPhotos && assets) for (let i = photos.length; i < d.photos.length; i++) photos.push((await assets.upload(d.photos[i].blob)).id);
     const { topics, themes } = settle(d.topics);
     const now = Date.now(), id = d.id || (d.id = uid());
-    await putArticle({ type: "article", kind: d.kind, title: d.title.trim(), source: d.source.trim(), date: d.date.trim(), a1: d.a1.trim(), a2: d.a2.trim(), text: d.text, tags: d.tags, emoji: d.emoji, topics, by: d.by, notes: [], photos: d.keepPhotos ? photos : [], keepPaper: d.keepPaper, place: d.keepPaper ? d.place.trim() : "", created: now, every: d.term, reviewAt: d.term ? midnight(now + d.term * DAY) : null, id });
+    await putArticle({ type: "article", kind: d.kind, title: d.title.trim(), source: d.source.trim(), date: d.date.trim(), a1: d.a1.trim(), a2: d.a2.trim(), text: d.text, tags: d.tags, emoji: d.emoji, topics, by: d.by, notes: [], photos: d.keepPhotos ? photos : [], keepPaper: d.keepPaper && !typed(d), place: d.keepPaper && !typed(d) ? d.place.trim() : "", created: now, every: d.term, reviewAt: d.term ? midnight(now + d.term * DAY) : null, id });
     const [following, ...rest] = d.rest;
     S.draft = following ? { ...following, rest, term: d.term, keepPaper: d.keepPaper, keepPhotos: d.keepPhotos, place: d.place } : null;
     S.cleaned = false; S.tab = "heute"; S.open = null;
@@ -1207,7 +1217,7 @@ const ACT = {
   closeSheet,
   // Flow
   fClose: () => { const d = S.draft; readFlow(); aborter?.abort(); $("#flow").close(); if (d && !d.photos.length && !d.title && !d.text) S.draft = d.rest.length ? { ...d.rest[0], rest: d.rest.slice(1) } : null; render(); if (S.draft) toast("Dein Entwurf bleibt offen, solange die App offen ist."); },
-  fBack: () => { readFlow(); const d = S.draft; d.err = ""; d.step = d.step === "aufteilen" ? "fotos" : d.step === "auszug" ? "text" : STEPS[STEPS.indexOf(d.step) - 1]; drawFlow(); },
+  fBack: () => { readFlow(); const d = S.draft; d.err = ""; d.step = d.step === "aufteilen" ? "fotos" : d.step === "auszug" ? "text" : stepsOf(d)[stepsOf(d).indexOf(d.step) - 1]; drawFlow(); },
   fDrop: (b) => { const d = S.draft; URL.revokeObjectURL(d.photos.splice(+b.dataset.v, 1)[0].url); d.uploaded = null; drawFlow(); },
   fWant: (b) => {
     const d = S.draft; d.read = b.dataset.v; d.err = "";
@@ -1242,7 +1252,7 @@ const ACT = {
   splitArticle: async (b) => {
     const a = get(b.dataset.id), photos = [];
     for (const id of a.photos) try { const blob = await photoBlob(id); photos.push({ blob, url: URL.createObjectURL(blob) }); } catch { /* dann ohne dieses Foto */ }
-    const d = { ...fresh(!photos.length), photos, from: a.id, text: a.text, title: a.title, kind: a.kind, source: a.source, date: a.date, by: a.by, keepPhotos: !!photos.length };
+    const d = { ...fresh(!photos.length), photos, from: a.id, text: a.text, title: a.title, kind: a.kind, source: a.source, date: a.date, by: a.by, keepPhotos: !!photos.length, keepPaper: a.keepPaper, place: a.place };
     startSplit(d); openFlow(d);
   },
   fClear: () => { const d = S.draft; readFlow(); Object.assign(d, { text: "", title: "", a1: "", a2: "", by: "manuell", unsure: false, topics: [], tags: [], suggested: "" }); drawFlow(); },
@@ -1292,10 +1302,11 @@ const ACT = {
       }
       return go(d);
     }
-    if (d.step === "text" && !d.title.trim()) { d.err = "Ein Titel fehlt noch."; drawFlow(); return $("#f-title").focus(); }
+    d.miss = d.step === "text" && !d.title.trim();
+    if (d.miss) { drawFlow(); $("#f-title").focus(); return $("#f-title").scrollIntoView({ block: "center" }); }
     if (d.step === "behalten" && !assets) d.keepPhotos = false;
     if (d.step === "thema") addNew(d);
-    d.step = STEPS[STEPS.indexOf(d.step) + 1];
+    d.step = stepsOf(d)[stepsOf(d).indexOf(d.step) + 1];
     if (d.step === "behalten" && !assets) d.keepPhotos = false;
     drawFlow(); $("#flow").scrollTop = 0;
   },
@@ -1354,7 +1365,7 @@ const ACT = {
   },
   help: (b) => helpSheet(b.dataset.v), noticeOk: () => { if (saveSettings({ noticeSeen: true })) askConsent(); },
   dropDraft: () => { const d = S.draft; S.draft = null; render(); toast("Entwurf verworfen.", "Rückgängig", () => { S.draft = d; render(); }, 7000); },
-  addNote: (b) => { const t = $("#note").value.trim(), a = get(b.dataset.id); if (t) { $("#note").value = ""; change(a, { notes: [{ id: uid(), t: t.slice(0, 5000), at: Date.now() }, ...a.notes] }); toast("Notiz gespeichert."); } else $("#note").focus(); },
+  addNote: (b) => { const t = $("#note").value.trim(), a = get(b.dataset.id); if (t) { $("#note").value = ""; change(a, { notes: [{ id: uid(), t: t.slice(0, 5000), at: Date.now() }, ...a.notes] }); toast("Notiz gespeichert."); } else { $("#note").focus(); toast("Schreib zuerst etwas."); } },
   editNote: (b) => { const a = get(b.dataset.id), n = a.notes.find((x) => x.id === b.dataset.v); sheet(`${sheetHead("Notiz ändern")}<form data-form="note" data-id="${h(a.id)}" data-v="${h(n.id)}"><textarea id="eNote" rows="5" aria-label="Notiz">${h(n.t)}</textarea><div class="btns"><button class="btn pri">Speichern</button></div></form><div class="btns"><button class="btn del" data-act="delNote" data-id="${h(a.id)}" data-v="${h(n.id)}">Notiz löschen</button></div>`); },
   delNote: (b) => { const a = get(b.dataset.id), notes = a.notes; closeSheet(); change(a, { notes: notes.filter((n) => n.id !== b.dataset.v) }); toast("Notiz gelöscht.", "Rückgängig", () => change(get(a.id), { notes }), 7000); },
   absAI: async (b) => {
@@ -1372,7 +1383,7 @@ const ACT = {
   dropKey: () => useKey(""),
   askDelete: (b) => deleteSheet(get(b.dataset.id)),
   delete: (b) => { const a = get(b.dataset.id); closeSheet(); if (isDue(a)) S.cleaned = true; removeArticle(a); },
-  defTerm: (b) => { if (b.dataset.v !== "own") return saveSettings({ term: +b.dataset.v }); sheet(`${sheetHead("Eigene Frist")}<form data-form="term"><label for="tDays">Nachfragen nach so vielen Tagen</label><input id="tDays" type="number" min="1" max="3650" inputmode="numeric" value="${settings.term || 90}" required><div class="btns"><button class="btn pri">Speichern</button></div></form>`); },
+  defTerm: (b) => { if (b.dataset.v !== "own") return saveSettings({ term: +b.dataset.v }); sheet(`${sheetHead("Eigene Frist")}<form data-form="term"><label for="tDays">Nachfragen nach so vielen Monaten</label><input id="tDays" type="number" min="1" max="120" inputmode="numeric" value="${asMonths(settings.term || 90)}" required><div class="btns"><button class="btn pri">Speichern</button></div></form>`); },
 };
 function keepFor(a, days) {
   const at = days ? midnight(Date.now() + days * DAY) : null;
@@ -1444,9 +1455,9 @@ $("#backup")?.addEventListener("change", async (e) => {
 });
 const FORM = {
   key: () => { const k = $("#apiKey").value.trim(); if (!k.startsWith("sk-ant-")) return toast("Ein Schlüssel beginnt mit sk-ant-."); $("#apiKey").blur(); useKey(k); },
-  keepOwn: (f) => keepFor(get(f.dataset.id), +$("#ownDays").value),
+  keepOwn: (f) => keepFor(get(f.dataset.id), months($("#ownDays").value)),
   bundle: (f) => { if (setBundle(f.dataset.key, { name: $("#bName").value.trim(), emoji: f.dataset.emoji })) closeSheet(); },
-  term: () => saveSettings({ term: +$("#tDays").value }) && closeSheet(),
+  term: () => saveSettings({ term: months($("#tDays").value) }) && closeSheet(),
   theme: () => { const { picked, busy, was, ...d } = readThemeForm(); if (!d.name) return; const same = findTheme(d.name); if (same && same.id !== d.id) return toast("Dieses Thema gibt es schon."); const themes = d.id ? settings.themes.map((t) => (t.id === d.id ? d : t)) : [...settings.themes, { ...d, id: uid() }]; if (saveSettings({ themes })) closeSheet(); },
   article: () => {
     readEdit(); const e = S.edit; addTyped(e);
@@ -1459,6 +1470,8 @@ const FORM = {
   paper: (f) => { change(get(f.dataset.id), { keepPaper: true, place: $("#ePlace").value.trim() }); closeSheet(); },
 };
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (b && !b.disabled) { render.force = true; try { ACT[b.dataset.act]?.(b); } finally { render.force = false; } } });
+// Merkt sich, was aufgeklappt ist, damit es beim Neuzeichnen offen bleibt
+document.addEventListener("toggle", (e) => { if (e.target.isConnected && e.target.dataset?.fold) S.folds[e.target.dataset.fold] = e.target.open; }, true);
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("[data-line]")) { e.preventDefault(); e.target.blur(); } if (e.key === "Enter" && /^tp-/.test(e.target.id)) { e.preventDefault(); ACT.tpNew(); } });
 document.addEventListener("submit", (e) => { e.preventDefault(); FORM[e.target.dataset.form]?.(e.target); });
 document.addEventListener("input", (e) => {
@@ -1472,7 +1485,8 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "symq") $("#symhits").innerHTML = symbolHits(symbolPicker.o, e.target.value.trim());
   if (e.target.id === "q") { S.q = e.target.value; $("#hits").innerHTML = S.q.trim() ? results() : themeGrid(); }
   if (e.target.id === "tq") { S.tq = e.target.value; const t = themeBy(S.theme); $("#tbody").innerHTML = themeBody(themeItems(t), t); }
-  if (e.target.id === "f-days") { const n = +e.target.value; if (n >= 1 && n <= 3650) { S.draft.term = Math.round(n); e.target.closest(".tiles").querySelectorAll("button.opt").forEach((b) => b.setAttribute("aria-pressed", "false")); e.target.closest(".opt").style.borderColor = "var(--ink)"; } }
+  if (e.target.id === "f-title" && S.draft?.miss) { S.draft.miss = false; $("#f-miss")?.remove(); }
+  if (e.target.id === "f-days") { const n = +e.target.value; if (n >= 1 && n <= 120) { S.draft.term = months(n); e.target.closest(".tiles").querySelectorAll("button.opt").forEach((b) => b.setAttribute("aria-pressed", "false")); e.target.closest(".opt").style.borderColor = "var(--ink)"; } }
 });
 document.addEventListener("change", (e) => { if (e.target.dataset.share) { share[e.target.dataset.share] = e.target.checked; const y = $("#sheet").scrollTop; shareSheet(); $("#sheet").scrollTop = y; } if (e.target.id === "name") saveSettings({ name: e.target.value.trim() }); });
 $("#cam").addEventListener("change", (e) => addFiles(e.target));

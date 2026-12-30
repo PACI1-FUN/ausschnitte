@@ -2,9 +2,7 @@
 const DAY = 864e5;
 const START_THEMES = [
   { id: "geschaeft", name: "Geschäftlich", emoji: "💼", subs: ["Strategie", "Finanzen", "Team"] },
-  { id: "essen", name: "Essen", emoji: "🍳", subs: ["Frühstück", "Hauptgerichte", "Desserts", "Drinks"] },
-  { id: "kochen", name: "Kochen", emoji: "🧑‍🍳", subs: ["Backen", "Techniken", "Grundlagen"] },
-  { id: "rezepte", name: "Rezepte", emoji: "📖", subs: ["Vorspeisen", "Hauptgerichte", "Desserts", "Drinks"] },
+  { id: "essen", name: "Essen", emoji: "🍳", subs: ["Rezepte", "Kochen", "Frühstück", "Hauptgerichte", "Desserts", "Drinks"] },
   { id: "gesundheit", name: "Gesundheit", emoji: "🫀", subs: ["Schlaf", "Bewegung", "Ernährung"] },
   { id: "reisen", name: "Reisen", emoji: "🧳", subs: ["Schweiz", "Städte", "Natur"] },
   { id: "wohnen", name: "Wohnen", emoji: "🏡", subs: ["Garten", "Einrichten", "Energie"] },
@@ -21,25 +19,27 @@ const START_THEMES = [
   { id: "energie", name: "Energie", emoji: "⚡", subs: ["Solar", "Heizung", "Strom sparen"] },
   { id: "sport", name: "Sport", emoji: "🏅", subs: ["Fussball", "Eishockey", "Tennis", "Ski", "Rugby", "Darts", "Snooker", "Segeln", "Klettern", "Leichtathletik"] },
 ];
+// Damit startet die App. Alle anderen liegen unter «Weitere Themen».
+const CORE = ["geschaeft", "essen", "gesundheit", "reisen", "wohnen", "kultur", "politik", "sport"];
 // Diese Themen kamen mit der Bibliothek dazu. Wer die App schon nutzt, bekommt sie einmal ergänzt.
 const LIBRARY = ["politik", "gesetze", "erziehung", "saeugling", "kind", "jugendliche", "hotels", "auto", "bahn", "energie", "sport"];
 // Emoji für Unterthemen und Wörter, bei denen die Suche nichts oder etwas Unpassendes findet (alles klein, ss statt ß)
 const OWN_EMOJI = {
   fussball: "⚽", eishockey: "🏒", tennis: "🎾", ski: "⛷️", rugby: "🏉", darts: "🎯", snooker: "🎱", segeln: "⛵", klettern: "🧗", leichtathletik: "🏃",
-  strategie: "🧭", finanzen: "💰", team: "🤝", "frühstück": "🥐", vorspeisen: "🥗", hauptgerichte: "🍽️", desserts: "🍰", drinks: "🍹", backen: "🥖", techniken: "🔪", grundlagen: "🧂",
+  strategie: "🧭", finanzen: "💰", rezepte: "📖", kochen: "🧑‍🍳", team: "🤝", "frühstück": "🥐", vorspeisen: "🥗", hauptgerichte: "🍽️", desserts: "🍰", drinks: "🍹", backen: "🥖", techniken: "🔪", grundlagen: "🧂",
   schlaf: "😴", bewegung: "🤸", "ernährung": "🥦", schweiz: "🇨🇭", "städte": "🏙️", natur: "🏞️", garten: "🪴", einrichten: "🛋️", energie: "⚡", "bücher": "📚", film: "🎬", musik: "🎵",
   international: "🌍", wahlen: "🗳️", arbeit: "🧑‍💼", miete: "🔑", familie: "👪", schule: "🏫", medien: "📱", alltag: "🗓️", pflege: "🧴", spielen: "🧩", basteln: "✂️", lernen: "✏️", berufswahl: "🧑‍🔧", freizeit: "🛹",
   ausland: "🌍", wellness: "🧖", elektroauto: "🔌", unterhalt: "🔧", verkehr: "🚦", nachtzug: "🌙", solar: "☀️", heizung: "🔥", "strom sparen": "💡",
   tiere: "🐾", haustiere: "🐾", geschichte: "📜", mode: "👗", fotografie: "📷", technik: "⚙️", versicherung: "🛡️", versicherungen: "🛡️", steuern: "🧾", immobilien: "🏘️", klima: "🌡️", umwelt: "🌱", velo: "🚲", wetter: "⛅", fischen: "🎣", computer: "💻", wein: "🍷", curling: "🥌", "militär": "🪖", medizin: "💊",
   astronomie: "🔭", wissenschaft: "🔬", forschung: "🔬", wirtschaft: "📈", "börse": "📈", geld: "💶", kunst: "🎨", literatur: "📚", spiele: "🎲", internet: "🌐", handwerk: "🛠️", feuerwehr: "🚒", polizei: "🚓", pflanzen: "🌿", blumen: "💐", psychologie: "🧠", beruf: "💼", weihnachten: "🎄", ostern: "🐣", wandern: "🥾", kinder: "🧒", senioren: "🧓",
 };
-const TERMS = [[30, "1 Monat"], [90, "3 Monate"], [180, "6 Monate"], [365, "1 Jahr"], [0, "Nie fragen"]];
+const TERMS = [[30, "1 Monat"], [90, "3 Monate"], [180, "6 Monate"], [365, "12 Monate"], [0, "Nie fragen"]];
 const EMOJIS = ["📰", "💼", "🍳", "🧑‍🍳", "📖", "🫀", "🧳", "🏡", "🎭", "💡", "🌱", "💶", "⚽", "🔬", "👨‍👩‍👧", "🚗", "🎁", "🐾"];
 
 const EXAMPLES = (() => {
   const n = Date.now();
   const x = (id, emoji, title, source, theme, sub, age, due, a1, a2, tags, notes = [], more = []) => ({
-    id: "bsp" + id, type: "article", kind: source === "Notizzettel" ? "Notiz" : "Artikel", emoji, title, source, topics: [[theme, sub], ...more].map(([t, s]) => ({ theme: t, subs: s ? [s] : [] })), a1, a2, tags,
+    id: "bsp" + id, type: "article", kind: source === "Notizzettel" ? "Notiz" : "Artikel", emoji, title, source, topics: [[theme, sub], ...more].map(([t, s]) => ({ theme: t, subs: [s || []].flat() })), a1, a2, tags,
     text: a1 + "\n\n" + a2, notes: notes.map((t, i) => ({ id: "n" + i, t, at: n - (age - 1) * DAY })), photos: [], keepPaper: id % 2 === 0, place: id % 2 ? "" : "Ordner Küche",
     created: n - age * DAY, every: 90, reviewAt: n + due * DAY,
   });
@@ -47,31 +47,31 @@ const EXAMPLES = (() => {
     x(1, "🥣", "Frühstück, das bis zum Mittag hält", "Wochenendbeilage", "essen", "Frühstück", 92, -2,
       "Haferflocken, Nüsse und Joghurt sättigen länger als Weissbrot mit Konfitüre, weil sie mehr Eiweiss und Ballaststoffe liefern.",
       "Am Vorabend 50 g Haferflocken einweichen und am Morgen nur noch Früchte dazugeben.", ["Vorrat", "Eiweiss", "Alltag"], ["Mit Birne statt Apfel probieren."], [["gesundheit", "Ernährung"]]),
-    x(2, "🍋", "Zitronentarte ohne Blindbacken", "Kochmagazin", "essen", "Desserts", 91, -1,
+    x(2, "🍋", "Zitronentarte ohne Blindbacken", "Kochmagazin", "essen", ["Rezepte", "Desserts"], 91, -1,
       "Der Boden wird gefroren gebacken und bleibt so auch ohne Hülsenfrüchte in Form.",
-      "Form nach dem Auslegen 30 Min. ins Gefrierfach stellen, dann direkt in den heissen Ofen.", ["Backen", "Vorrat"], [], [["rezepte", "Desserts"]]),
+      "Form nach dem Auslegen 30 Min. ins Gefrierfach stellen, dann direkt in den heissen Ofen.", ["Backen", "Vorrat"]),
     x(3, "📈", "Warum kleine Teams schneller entscheiden", "Wirtschaftsteil", "geschaeft", "Team", 12, 78,
       "Der Beitrag zeigt, dass Entscheide weniger an Wissen scheitern als an der Zahl der Beteiligten.",
       "Pro Entscheid eine verantwortliche Person benennen und höchstens fünf Leute einladen.", ["Alltag", "Führung"], ["Für die Sitzung im Januar mitnehmen."]),
     x(4, "😴", "Schlaf: Der Abend beginnt am Nachmittag", "Tageszeitung", "gesundheit", "Schlaf", 9, 81,
       "Koffein wirkt je nach Mensch noch viele Stunden nach und verschiebt das Einschlafen.",
       "Letzten Kaffee auf den frühen Nachmittag legen und zwei Wochen beobachten.", ["Alltag", "Routine"]),
-    x(5, "🍹", "Holunder-Spritz ohne Alkohol", "Notizzettel", "essen", "Drinks", 6, 84,
+    x(5, "🍹", "Holunder-Spritz ohne Alkohol", "Notizzettel", "essen", ["Rezepte", "Drinks"], 6, 84,
       "Rezept von einem Zettel: Holunderblütensirup, Limette, Minze und viel Eis.",
-      "2 cl Sirup, Saft einer halben Limette, mit 2 dl Mineralwasser auffüllen.", ["Sommer", "Vorrat"], [], [["rezepte", "Drinks"]]),
+      "2 cl Sirup, Saft einer halben Limette, mit 2 dl Mineralwasser auffüllen.", ["Sommer", "Vorrat"]),
     x(6, "🚆", "Drei Winterwanderungen direkt ab Bahnhof", "Reisebeilage", "reisen", "Schweiz", 4, 86,
       "Vorgestellt werden drei gepfadete Wege, die alle direkt an einer Bahnstation starten.",
       "Vor dem Start den Pistenbericht prüfen und eine Rückfahrt vor der Dämmerung einplanen.", ["Winter", "Bewegung"]),
-    x(7, "🍲", "Eintopf für vier Tage", "Kochmagazin", "essen", "Hauptgerichte", 2, 88,
+    x(7, "🍲", "Eintopf für vier Tage", "Kochmagazin", "essen", ["Rezepte", "Hauptgerichte"], 2, 88,
       "Ein Grundrezept mit Linsen, das mit wechselnden Gewürzen vier verschiedene Essen ergibt.",
-      "Grosse Menge ohne Säure kochen, portionieren und erst beim Aufwärmen würzen.", ["Vorrat", "Alltag"], [], [["rezepte", "Hauptgerichte"]]),
+      "Grosse Menge ohne Säure kochen, portionieren und erst beim Aufwärmen würzen.", ["Vorrat", "Alltag"]),
   ];
 })();
 
 // Stichwörter für den Themenvorschlag ohne KI (Themen-ID oder Unterthema)
 const HINTS = {
   geschaeft: ["unternehmen", "firma", "umsatz", "börse", "aktie", "wirtschaft", "mitarbeit", "kunden", "chef"],
-  essen: ["restaurant", "menü", "gericht", "geniessen", "mahlzeit", "gastronom", "speise"],
+  essen: ["restaurant", "menü", "gericht", "geniessen", "mahlzeit", "gastronom", "speise", "backofen", "kochen", "schneiden", "pfanne", "anbraten", "dünsten", "gemüse", "rezept", "zutaten", "zubereitung", "esslöffel", "teelöffel", "prise", "mehl", "zucker", "butter", "dl", "el", "tl"],
   kochen: ["backofen", "kochen", "schneiden", "pfanne", "anbraten", "dünsten", "gemüse"],
   rezepte: ["rezept", "zutaten", "zubereitung", "esslöffel", "teelöffel", "prise", "mehl", "zucker", "butter", "dl", "el", "tl"],
   gesundheit: ["arzt", "ärzt", "patient", "krankheit", "medizin", "spital", "therapie", "gesund"],
@@ -92,6 +92,7 @@ const HINTS = {
   Fussball: ["tor", "tore", "goalie", "stürmer", "elfmeter", "penalty"], Eishockey: ["puck", "hockey"], Tennis: ["aufschlag", "racket"], Ski: ["skifahr", "skirennen", "slalom", "piste"], Segeln: ["segel", "regatta"], Klettern: ["kletter"], Leichtathletik: ["sprint", "marathon", "hochsprung", "weitsprung"],
   Finanzen: ["börse", "aktie", "umsatz", "gewinn"], Team: ["mitarbeit", "sitzung"],
   Backen: ["backofen", "backen", "mehl", "teig"], "Ernährung": ["ballaststoff", "eiweiss", "vitamin", "ernährung"],
+  Kochen: ["backofen", "kochen", "schneiden", "pfanne", "anbraten", "dünsten", "gemüse"], Rezepte: ["rezept", "zutaten", "zubereitung", "esslöffel", "teelöffel", "prise", "mehl", "zucker", "butter", "dl", "el", "tl"],
   "Frühstück": ["müesli", "haferflocken", "brötchen"], Desserts: ["kuchen", "torte", "schokolade", "glace", "dessert"], Drinks: ["cocktail", "sirup", "limonade", "wein"], Hauptgerichte: ["braten", "eintopf", "pasta", "sauce"],
   Schlaf: ["schlaf"], Bewegung: ["sport", "training"], "Bücher": ["buch", "roman"], Musik: ["konzert", "album"],
 };
