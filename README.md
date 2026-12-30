@@ -8,7 +8,7 @@ Web-App, um Zeitungsartikel und Notizen zu fotografieren, nach Themen zu ordnen 
 ## Funktionen
 
 - **Aufnehmen:** Fotos (bis 6 pro Artikel) oder Text, Texterkennung freiwillig. Fotos lassen sich zuschneiden und drehen, auch später. Mehrere Fotos verteilst du frei auf einen oder mehrere Artikel
-- **Ordnen:** 19 Startthemen, mehrere Themen und Unterthemen pro Artikel, von Hand oder als Vorschlag
+- **Ordnen:** 8 Startthemen und 9 weitere zum Aufklappen, mehrere Themen und Unterthemen pro Artikel, von Hand oder als Vorschlag
 - **Symbole:** Neue Themen bekommen ein passendes Emoji aus dem ganzen Verzeichnis. Gibt es keines, entsteht ein eigenes Symbol aus Buchstaben und Farbe. Mit KI lässt sich eines zeichnen
 - **Nach Emoji sortieren:** unter **Themen** und in jedem Thema
 - **Weiterleiten:** Artikel mit oder ohne Fotos an Mail, SMS, WhatsApp und andere Apps
