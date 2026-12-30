@@ -185,7 +185,7 @@ const RULES = "Schreibe auf Deutsch in Schweizer Schreibweise (ss statt ß). Erf
 
 async function readWithAI({ photos, text }, signal) {
   const images = photos?.length ? photos.map((p) => p.blob) : undefined;
-  const prompt = `${images ? "Die Bilder zeigen einen Zeitungsartikel oder eine Notiz, allenfalls über mehrere Fotos verteilt. Lies den ganzen Text ab (Texterkennung)." : "Unten steht der Text eines Zeitungsartikels oder einer Notiz."}
+  const prompt = `${images ? "Die Bilder zeigen einen Zeitungsartikel oder eine Notiz, allenfalls über mehrere Fotos verteilt. Die Bilder sind in Lesereihenfolge: Lies zuerst Bild 1 ganz, dann Bild 2 und so weiter, und gib den Text in dieser Reihenfolge wieder. Lies den ganzen Text ab (Texterkennung)." : "Unten steht der Text eines Zeitungsartikels oder einer Notiz."}
 ${RULES}
 Themen und Unterthemen:
 ${themeList()}
@@ -209,7 +209,8 @@ function readLocally({ lines, text }) {
   while (from > 0 && to - from < 3 && lines[from - 1].hoch > top * 0.75) from--;
   while (from >= 0 && lines[to + 1]?.page === 0 && lines[to + 1].hoch > top * 0.75 && to - from < 3) to++;
   const title = (from < 0 ? lines[0].t : lines.slice(from, to + 1).map((l) => l.t).join(" ").replace(/(\p{L})- (\p{Ll})/gu, "$1$2")).slice(0, 200);
-  const rest = text.split("\n\n").filter((p) => !title.includes(p) && p.length > 60).join(" ");
+  // Kurze ganze Sätze zählen mit, sonst beginnt die Zusammenfassung erst beim zweiten Foto
+  const rest = text.split("\n\n").filter((p) => (/\.$/.test(p) ? p.length > 25 : p.length > 60 && !title.includes(p))).join(" ");
   return { title, text, a1: (rest.match(/[^.!?]+[.!?]+/g) || []).slice(0, 2).join("").trim().slice(0, 700), ...tagged(title, text), topics: guessTheme(title + " " + text) };
 }
 // Schlagworte und dazu ein Emoji, wenn eines genau zum wichtigsten Wort passt
@@ -259,7 +260,7 @@ const themeSymbol = (x) => (x.subs.length === 1 && subEmoji(x.subs[0])) || x.t;
 const symbolOf = (a) => { const [x] = topicsOf(a); return mark(a.emoji || (x ? themeSymbol(x) : "📰")); };
 // Name eines Themas mit Symbolen: 🏅 Sport › ⚽ Fussball
 const labelHtml = (x) => `${mark(x.t)} ${h(x.t.name)}${x.subs.length ? " › " + x.subs.map((s) => h(`${subEmoji(s)} ${s}`.trim())).join(", ") : ""}`;
-const face = (a) => (a.photos?.length ? `<img src="${h(photoUrl(a.photos[0]))}" alt="" loading="lazy">` : symbolOf(a));
+const face = (a) => (a.photos?.length ? `<img src="${h(photoUrl(a.photos[0]))}" alt="" loading="lazy">${a.emoji ? `<i class="em">${h(a.emoji)}</i>` : ""}` : symbolOf(a));
 const abstract = (a) => a.a1 || a.a2
   ? `<div class="abs">${a.a1 ? `<div><b>Worum es geht</b><p>${h(a.a1)}</p></div>` : ""}${a.a2 ? `<div><b>Was du mitnimmst</b><p>${h(a.a2)}</p></div>` : ""}</div>`
   : `<div class="abs"><p class="mute">Noch keine Zusammenfassung. Tippe, um sie zu ergänzen.</p></div>`;
@@ -747,7 +748,7 @@ async function applyBackup(d, over) {
 // ---------- Detail ----------
 const viewDetail = (a) => `<div class="detail"><div class="bar stay"><button class="ico" data-act="back" aria-label="Zurück">${svg("back")}</button><span style="flex:1"></span><button class="btn sm pri" data-act="editArticle" data-id="${h(a.id)}">✏️ Bearbeiten</button></div>
   ${a.photos.length ? `<div class="photos">${a.photos.map((p, i) => `<div><button data-act="zoom" data-id="${h(a.id)}" data-v="${h(p)}" aria-label="Foto ${i + 1} vergrössern"><img src="${h(photoUrl(p))}" alt="Foto ${i + 1} von ${h(a.title)}"></button><button class="x" data-act="dropPhoto" data-id="${h(a.id)}" data-v="${h(p)}" aria-label="Foto ${i + 1} löschen">✕</button></div>`).join("")}</div>` : ""}
-  <h1>${a.photos.length ? "" : symbolOf(a) + " "}${h(a.title)}</h1><p class="mute" style="margin-top:6px">${h([a.kind, a.source, a.date].filter(Boolean).join(" · "))} · Abgelegt am ${day(a.created)}</p>
+  <h1>${a.photos.length && !a.emoji ? "" : symbolOf(a) + " "}${h(a.title)}</h1><p class="mute" style="margin-top:6px">${h([a.kind, a.source, a.date].filter(Boolean).join(" · "))} · Abgelegt am ${day(a.created)}</p>
   <div class="meta">${topicsOf(a).map((x) => `<button class="chip" data-act="goTheme" data-v="${h(x.theme)}">${labelHtml(x)}</button>`).join("") || '<span class="pill">Ohne Thema</span>'}</div>
   <div class="pair"><button class="btn sm" data-act="pickTheme" data-id="${h(a.id)}">🗂️ Themen ändern</button><button class="btn sm" data-act="pin" data-id="${h(a.id)}" aria-pressed="${!!a.pinned}">${a.pinned ? "📌 Lösen" : "📌 Anheften"}</button><button class="btn sm wide" data-act="share" data-id="${h(a.id)}">📤 Weiterleiten</button></div>
   ${a.a1 || a.a2 ? abstract(a) : `<section class="card pad" style="margin-top:16px"><b>Noch keine Zusammenfassung</b><div class="btns">${sample && a.text ? `<button class="btn sm pri" data-act="absAI" data-id="${h(a.id)}" ${S.busy ? "disabled" : ""}>${S.busy === "abs" ? "Fasst zusammen …" : "Mit KI schreiben"}</button>` : ""}<button class="btn sm" data-act="editArticle" data-id="${h(a.id)}">Selbst schreiben</button></div></section>`}
@@ -801,27 +802,33 @@ function addNew(x) {
 }
 const redrawPicker = () => { if ($("#flow").open) return drawFlow(); const d = $("#sheet"), y = d.scrollTop; drawEdit(); d.scrollTop = y; };
 // Symbolwahl für Themen und Artikel: Vorschläge zum Namen, Suche im ganzen Verzeichnis
-function symbolHits({ now, words, act, letters }, q) {
+function symbolHits({ now, was, words, act, letters }, q) {
   const btn = (v, html, on) => `<button type="button" class="chip" aria-pressed="${on}" data-act="${act}" data-v="${h(v)}">${html}</button>`, e = typeof now === "string" ? now : now.icon ? "" : now.emoji;
   if (q) { const r = findEmoji(q, 24); return r.length ? r.map((x) => btn(x, h(x), x === e)).join("") : `<p class="mute">Kein Emoji zu «${h(q)}» gefunden.</p>`; }
-  const list = [...new Set([e, ...findEmoji(words, 8), ...(letters ? EMOJIS : [])].filter(Boolean))];
-  return `${now.icon ? btn("icon", mark(now), true) : ""}${list.map((x) => btn(x, h(x), x === e)).join("")}${letters && words && !now.icon?.text ? btn("letters", iconSvg(letterIcon(words)), false) : ""}${letters ? "" : btn("", "Keines", !e)}`;
+  const list = [...new Set([e, typeof was === "string" ? was : was?.emoji, ...findEmoji(words, 8), ...(letters ? EMOJIS : [])].filter(Boolean))];
+  return `${now.icon ? btn("icon", mark(now), true) : ""}${was?.icon && was.icon !== now.icon ? btn("was", mark(was), false) : ""}${list.map((x) => btn(x, h(x), x === e)).join("")}${letters && words && !now.icon?.text ? btn("letters", iconSvg(letterIcon(words)), false) : ""}${letters ? "" : btn("", "Keines", !e)}`;
 }
 function symbolPicker(o) {
   symbolPicker.o = o;
   return `<label for="symq">Symbol</label><div class="chips wrap" id="symhits">${symbolHits(o, "")}</div><input id="symq" type="search" placeholder="Anderes Emoji suchen, z. B. Hund" autocomplete="off" style="margin-top:8px">`;
 }
 function editThemeSheet(t, draft) {
-  const d = draft || (t ? { ...structuredClone(t), picked: true } : { id: "", name: "", emoji: "💡", subs: [] });
+  const d = draft || (t ? { ...structuredClone(t), picked: true, was: { emoji: t.emoji, icon: t.icon } } : { id: "", name: "", emoji: "💡", subs: [] });
   editThemeSheet.d = d;
   sheet(`${sheetHead(d.id ? "Thema bearbeiten" : "Neues Thema")}<form data-form="theme"><label for="tName">Name</label><input id="tName" value="${h(d.name)}" maxlength="40" required>
-  ${symbolPicker({ now: d, words: d.name, act: "tEmoji", letters: true })}
+  ${symbolPicker({ now: d, was: d.was, words: d.name, act: "tEmoji", letters: true })}
   ${sample ? `<div class="btns"><button type="button" class="btn sm" data-act="tDraw" ${d.busy ? "disabled" : ""}>${d.busy ? "Zeichnet …" : "✨ Neues Symbol von der KI zeichnen lassen"}</button></div>` : ""}
   <label for="tSubs">Unterthemen, durch Komma getrennt</label><textarea id="tSubs" rows="2" placeholder="z. B. Frühstück, Desserts, Drinks">${h(d.subs.join(", "))}</textarea>
   <div class="btns"><button class="btn pri">Speichern</button></div></form>${d.id ? `<div class="btns"><button class="btn del" data-act="delTheme" data-v="${h(d.id)}">Thema löschen, Artikel behalten</button></div>` : ""}`);
 }
+// Ein gewähltes Symbol gilt sofort, auch wenn das Fenster ohne «Speichern» geschlossen wird
+function saveSymbol({ id, emoji, icon }) {
+  if (!settings.themes.some((t) => t.id === id)) return;
+  const set = ({ icon: old, ...t }) => ({ ...t, emoji, ...(icon && { icon }) });
+  if (saveSettings({ themes: settings.themes.map((t) => (t.id === id ? set(t) : t)) })) toast("Symbol gespeichert.");
+}
 const readThemeForm = () => ({ ...editThemeSheet.d, name: $("#tName").value.trim().slice(0, 40), subs: [...new Set($("#tSubs").value.split(/[,\n]/).map((s) => s.trim().slice(0, 40)).filter(Boolean))] });
-function editSheet(a, only) { S.edit = { ...structuredClone(a), only }; drawEdit(); }
+function editSheet(a, only) { S.edit = { ...structuredClone(a), only, was: a.emoji }; drawEdit(); }
 function readEdit() {
   const e = S.edit;
   for (const k of ["title", "source", "date", "a1", "a2", "text"]) { const el = $("#e-" + k); if (el) e[k] = k === "title" ? oneLine(el.value).trim() : el.value.trim(); }
@@ -833,7 +840,7 @@ function drawEdit() {
   sheet(`${sheetHead(e.only ? "Themen ändern" : "Artikel bearbeiten")}<form data-form="article">${e.only ? `<p class="mute">Tippe alle Themen an, die zu «${h(e.title)}» passen.</p>${picker(e)}` : `
     <div class="chips wrap">${["Artikel", "Notiz"].map((k) => `<button type="button" class="chip" aria-pressed="${e.kind === k}" data-act="eKind" data-v="${k}">${k}</button>`).join("")}</div>
     <label for="e-title">Titel</label>${titleField("e-title", e.title)}<div class="two"><div>${field("source", "Quelle", 100)}</div><div>${field("date", "Erschienen", 60)}</div></div>
-    ${symbolPicker({ now: e.emoji, words: [e.title, ...e.tags.slice(0, 3)].join(" "), act: "eEmoji" })}
+    ${symbolPicker({ now: e.emoji, was: e.was, words: [e.title, ...e.tags.slice(0, 3)].join(" "), act: "eEmoji" })}
     ${area("a1", "Worum es geht", 3)}${area("a2", "Was du mitnimmst", 3)}
     <label for="e-tags">Schlagworte, durch Komma getrennt</label><input id="e-tags" value="${h(e.tags.join(", "))}">${area("text", "Ganzer Text", 8)}
     <h2 style="margin-top:24px">Themen</h2><p class="mute">Mehrere sind möglich.</p>${picker(e)}`}
@@ -919,7 +926,7 @@ const next = (label = "Weiter", dis = false) => `<button class="btn pri" data-ac
 const FLOW = {
   fotos: (d) => d.busy
     ? [`<h1>Ich lese den Text 👓</h1><p class="mute" style="margin-top:6px">Das dauert meist unter einer Minute.</p><div class="scan">${d.photos[0] ? `<img src="${d.photos[0].url}" alt="">` : "📰"}<i></i></div>`, `<button class="btn" data-act="fStop">Abbrechen</button>`]
-    : [`<h1>Fotografiere den Artikel 📸</h1><p class="mute" style="margin-top:6px">Geh nah ran und achte auf gutes Licht. Am besten ist nur der Artikel im Bild.</p><div class="shots">${d.photos.map((p, i) => `<div class="shot"><img src="${p.url}" alt="Foto ${i + 1}"><button data-act="fDrop" data-v="${i}" aria-label="Foto ${i + 1} entfernen">✕</button><button class="cut" data-act="fCrop" data-v="${i}" aria-label="Foto ${i + 1} zuschneiden">Zuschneiden</button></div>`).join("")}${d.photos.length < maxShots() ? `<button class="shot add" data-act="cam">📷<br>${d.photos.length ? "Weiteres Foto" : "Kamera"}</button><button class="shot add" data-act="pick">🖼️<br>Aus Fotos wählen</button>` : ""}</div>`,
+    : [`<h1>Fotografiere den Artikel 📸</h1><p class="mute" style="margin-top:6px">Geh nah ran und achte auf gutes Licht. Am besten ist nur der Artikel im Bild.</p><div class="shots">${d.photos.map((p, i) => `<div class="shot"><img src="${p.url}" alt="Foto ${i + 1}">${d.photos.length > 1 ? `<b class="no">${i + 1}</b>` : ""}${i ? `<button class="mv" data-act="fMove" data-v="${i},-1" aria-label="Foto ${i + 1} nach vorn">‹</button>` : ""}${i < d.photos.length - 1 ? `<button class="mv to" data-act="fMove" data-v="${i},1" aria-label="Foto ${i + 1} nach hinten">›</button>` : ""}<button data-act="fDrop" data-v="${i}" aria-label="Foto ${i + 1} entfernen">✕</button><button class="cut" data-act="fCrop" data-v="${i}" aria-label="Foto ${i + 1} zuschneiden">Zuschneiden</button></div>`).join("")}${d.photos.length < maxShots() ? `<button class="shot add" data-act="cam">📷<br>${d.photos.length ? "Weiteres Foto" : "Kamera"}</button><button class="shot add" data-act="pick">🖼️<br>Aus Fotos wählen</button>` : ""}</div>${d.photos.length > 1 ? '<p class="mute" style="margin-top:10px">Gelesen wird der Reihe nach, zuerst Foto 1. Mit den Pfeilen änderst du die Reihenfolge.</p>' : ""}`,
       canImages || LOKAL ? `<button class="btn pri" data-act="fWant" data-v="read" ${d.photos.length ? "" : "disabled"}>Text erkennen</button><button class="btn" data-act="fWant" data-v="" ${d.photos.length ? "" : "disabled"}>Ohne Texterkennung weiter</button>${LOKAL && !canImages ? "" : '<p class="mute">Für die Texterkennung gehen die Fotos an Claude.</p>'}` : `<p class="mute">Die Texterkennung ist in dieser Ansicht nicht verfügbar. Du kannst den Text von Hand eingeben.</p><button class="btn pri" data-act="fWant" data-v="" ${d.photos.length ? "" : "disabled"}>Weiter</button>`],
   aufteilen: (d) => {
     const n = Math.max(...d.groups), alone = (i) => d.groups.filter((g) => g === d.groups[i]).length === 1;
@@ -973,10 +980,38 @@ async function shrink(file) {
     return { blob, url: URL.createObjectURL(blob) };
   } finally { URL.revokeObjectURL(url); }
 }
-async function addFiles(input) {
+// Aufnahmezeit aus den Angaben im JPG (EXIF), sonst ""
+async function takenAt(file) {
+  const v = new DataView(await file.slice(0, 262144).arrayBuffer()), text = (at, n) => { let s = ""; for (let i = 0; i < n; i++) s += String.fromCharCode(v.getUint8(at + i)); return s; };
+  try {
+    if (v.getUint16(0) !== 0xffd8) return "";
+    let p = 2;
+    while (!(v.getUint16(p) === 0xffe1 && text(p + 4, 4) === "Exif")) { if (v.getUint8(p) !== 0xff || v.getUint16(p) === 0xffda) return ""; p += 2 + v.getUint16(p + 2); }
+    const base = p + 10, le = text(base, 2) === "II", n16 = (at) => v.getUint16(at, le), n32 = (at) => v.getUint32(at, le);
+    const tags = (at) => new Map(Array.from({ length: n16(at) }, (_, i) => [n16(at + 2 + i * 12), at + 2 + i * 12]));
+    const main = tags(base + n32(base + 4)), sub = main.has(0x8769) ? tags(base + n32(main.get(0x8769) + 8)) : new Map();
+    if (!sub.has(0x9003)) return "";
+    const date = text(base + n32(sub.get(0x9003) + 8), 19), ms = sub.get(0x9291), len = ms ? n32(ms + 4) : 0;
+    return /^\d{4}:\d\d:\d\d \d\d:\d\d:\d\d$/.test(date) ? date + "." + (len ? text(len > 4 ? base + n32(ms + 8) : ms + 8, len).replace(/\D/g, "") : "") : "";
+  } catch { return ""; }
+}
+// Die Fotoauswahl des Handys liefert oft das neueste Foto zuerst. Gelesen werden soll in der Reihenfolge der Aufnahme.
+// Ohne Aufnahmezeit zählt die Nummer im Dateinamen, sonst bleibt die Reihenfolge der Auswahl.
+async function inOrder(files) {
+  if (files.length < 2) return files;
+  const l = await Promise.all(files.map(async (f) => { const [, name, no] = f.name.match(/^(.*?)(\d+)\.\w+$/) || []; return { f, at: await takenAt(f).catch(() => ""), name, no: +no }; }));
+  const numbered = l.every((x) => x.no >= 0 && x.name === l[0].name), byNo = (a, b) => (numbered ? a.no - b.no : 0);
+  return l.sort(l.every((x) => x.at) ? (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : byNo(a, b)) : byNo).map((x) => x.f);
+}
+let adding = Promise.resolve();
+function addFiles(input) {
   const files = [...input.files]; input.value = "";
+  // Eins nach dem anderen, damit ein grosses erstes Foto nicht vom zweiten überholt wird
+  if (files.length) adding = adding.then(async () => addPhotos(await inOrder(files))).catch(() => {});
+}
+async function addPhotos(files) {
   const d = S.draft;
-  if (!files.length || !d) return;
+  if (!d) return;
   d.err = "";
   for (const f of files) {
     if (d.photos.length >= maxShots()) { d.err = `Auf einmal sind ${maxShots()} Fotos möglich.`; break; }
@@ -1189,6 +1224,7 @@ const ACT = {
     d.groups = d.groups.map((x) => used.indexOf(x) + 1);
     drawFlow(); $("#flow").scrollTop = y;
   },
+  fMove: (b) => { const d = S.draft, [i, by] = b.dataset.v.split(",").map(Number); d.photos.splice(i + by, 0, ...d.photos.splice(i, 1)); d.uploaded = d.groups = null; drawFlow(); $(`#flow [data-act=fMove][data-v="${i + by},${by}"]`)?.focus(); },
   fCrop: (b) => {
     const d = S.draft, p = d.photos[+b.dataset.v], full = p.full || p.src || p.blob;
     openCrop(full, p.crop, async (blob, crop) => {
@@ -1230,7 +1266,7 @@ const ACT = {
   bundleBack: () => { S.bundle = null; render(); scrollTo(0, S.themeY || 0); },
   moreBundles: () => { S.moreBundles = !S.moreBundles; render(); },
   editBundle: (b) => bundleSheet(bundleBy(b.dataset.v)),
-  bEmoji: (b) => bundleSheet(bundleBy(b.dataset.key), b.dataset.v),
+  bEmoji: (b) => { if (setBundle(b.dataset.key, { emoji: b.dataset.v })) toast("Symbol gespeichert."); bundleSheet(bundleBy(b.dataset.key), b.dataset.v); },
   hideBundle: (b) => { const key = b.dataset.v; if (!setBundle(key, { hidden: true })) return; closeSheet(); ACT.bundleBack(); toast("Bündel ausgeblendet.", "Rückgängig", () => setBundle(key, { hidden: false }), 7000); },
   showBundles: () => saveSettings({ bundles: Object.fromEntries(Object.entries(settings.bundles).map(([k, v]) => [k, { ...v, hidden: false }])) }),
   sort: (b) => { S.sort = b.dataset.v; S.limit = 40; render(); },
@@ -1271,7 +1307,8 @@ const ACT = {
   editTheme: (b) => editThemeSheet(settings.themes.find((t) => t.id === b.dataset.v)),
   tEmoji: (b) => {
     const { icon, ...d } = readThemeForm(), v = b.dataset.v, y = $("#sheet").scrollTop;
-    editThemeSheet(null, { ...d, picked: true, ...(v === "icon" ? { emoji: "", icon } : v === "letters" ? { emoji: "", icon: letterIcon(d.name) } : { emoji: v }) }); $("#sheet").scrollTop = y;
+    editThemeSheet(null, { ...d, picked: true, ...(v === "icon" ? { emoji: "", icon } : v === "letters" ? { emoji: "", icon: letterIcon(d.name) } : v === "was" ? { emoji: "", icon: d.was.icon } : { emoji: v }) }); $("#sheet").scrollTop = y;
+    saveSymbol(editThemeSheet.d);
   },
   tDraw: async () => {
     const d = readThemeForm();
@@ -1283,9 +1320,10 @@ const ACT = {
     if (editThemeSheet.d !== shown || !$("#tName")) return;
     const { busy, ...now } = readThemeForm();
     editThemeSheet(null, icon ? { ...now, emoji: "", icon, picked: true } : now);
+    if (icon) saveSymbol(editThemeSheet.d);
     if (!icon) toast(err ? aiError(err) : "Die Zeichnung ist nicht gelungen. Versuch es nochmals.");
   },
-  eEmoji: (b) => { readEdit(); S.edit.emoji = b.dataset.v; redrawPicker(); },
+  eEmoji: (b) => { readEdit(); S.edit.emoji = b.dataset.v; redrawPicker(); toast("Symbol gespeichert."); change(get(S.edit.id), { emoji: b.dataset.v }); },
   delTheme: (b) => { const old = settings.themes; if (saveSettings({ themes: old.filter((t) => t.id !== b.dataset.v) })) { closeSheet(); toast("Thema gelöscht.", "Rückgängig", () => saveSettings({ themes: old }), 7000); } },
   // Detail
   editArticle: (b) => editSheet(get(b.dataset.id)), pickTheme: (b) => editSheet(get(b.dataset.id), true),
@@ -1409,7 +1447,7 @@ const FORM = {
   keepOwn: (f) => keepFor(get(f.dataset.id), +$("#ownDays").value),
   bundle: (f) => { if (setBundle(f.dataset.key, { name: $("#bName").value.trim(), emoji: f.dataset.emoji })) closeSheet(); },
   term: () => saveSettings({ term: +$("#tDays").value }) && closeSheet(),
-  theme: () => { const { picked, busy, ...d } = readThemeForm(); if (!d.name) return; const same = findTheme(d.name); if (same && same.id !== d.id) return toast("Dieses Thema gibt es schon."); const themes = d.id ? settings.themes.map((t) => (t.id === d.id ? d : t)) : [...settings.themes, { ...d, id: uid() }]; if (saveSettings({ themes })) closeSheet(); },
+  theme: () => { const { picked, busy, was, ...d } = readThemeForm(); if (!d.name) return; const same = findTheme(d.name); if (same && same.id !== d.id) return toast("Dieses Thema gibt es schon."); const themes = d.id ? settings.themes.map((t) => (t.id === d.id ? d : t)) : [...settings.themes, { ...d, id: uid() }]; if (saveSettings({ themes })) closeSheet(); },
   article: () => {
     readEdit(); const e = S.edit; addTyped(e);
     const { topics, themes } = settle(e.topics), a = get(e.id);

@@ -272,3 +272,7 @@ a.btn{color:inherit;text-decoration:none}
 .dz-chip{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:22px;background:var(--card);box-shadow:var(--shadow);color:inherit;font:800 14px Nunito,system-ui,sans-serif,"Noto Color Emoji";cursor:pointer}
 @media(max-width:480px){.dz-apps{display:flex;flex-wrap:wrap;justify-content:center;gap:12px 6px;font-size:12px}.dz-apps div{width:30%}}
 @media(max-height:640px){.dz-hello{zoom:.55}}
+/* Eigenes Emoji auf dem Foto, Reihenfolge der Fotos */
+.tile:has(.em){position:relative}.tile .em{position:absolute;right:0;bottom:0;padding:2px 2px 1px 3px;border-radius:9px 0 0;background:var(--card);font-style:normal;font-size:15px;line-height:1.15}.line .tile .em{font-size:13px}
+.shot .no{position:absolute;left:6px;top:6px;min-width:28px;height:28px;border-radius:14px;background:#fff;color:#16181D;display:grid;place-items:center;font-size:15px}
+.shot .mv{inset:50px auto auto 2px;font-size:26px;line-height:1}.shot .mv.to{inset:50px 2px auto auto}
