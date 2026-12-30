@@ -281,3 +281,5 @@ a.btn{color:inherit;text-decoration:none}
 #consent .in{min-height:0}#consent .body{padding-bottom:0}#consent .points{list-style:none;padding:0;margin-top:14px;font-size:16px}
 .info.wrap{flex-wrap:wrap}.info.wrap .two-act{margin-left:auto}
 .more{margin-top:16px}.more>.themes,.more>.tiles{padding-bottom:4px}
+/* Zeilen unter «Mehr» */
+.rows{display:grid;gap:12px}.more-row{width:100%;grid-template-columns:52px 1fr 24px}.more-row>svg{width:24px;fill:none;stroke:var(--mute);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}

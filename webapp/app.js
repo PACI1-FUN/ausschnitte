@@ -12,7 +12,7 @@ const ICON = {
   themen: '<path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>',
   muster: '<circle cx="6" cy="17" r="2.5"/><circle cx="12" cy="7" r="2.5"/><circle cx="18" cy="15" r="2.5"/><path d="M7.5 15l3-5.500M13.800 9l2.700 4"/>',
   mehr: '<circle cx="5" cy="12" r="1.500"/><circle cx="12" cy="12" r="1.500"/><circle cx="19" cy="12" r="1.500"/>',
-  back: '<path d="M15 5l-7 7 7 7"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>',
 };
 const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 
@@ -354,11 +354,15 @@ function askConsent() {
   const points = LOKAL ? ["📱 Alles bleibt auf diesem Gerät.", "💾 Sichere es ab und zu unter «Mehr».", "🤫 Fotografiere nichts Vertrauliches."] : ["🔐 Deine Artikel siehst nur du.", "✨ An die KI geht nur, was du antippst.", "🤫 Fotografiere nichts Vertrauliches."];
   d.innerHTML = `<div class="in"><div class="body"><h1 id="consentTitle" tabindex="-1">Datenschutz 🔒</h1><ul class="points">${points.map((t) => `<li>${t}</li>`).join("")}</ul>
     <details><summary>Mehr lesen</summary><section class="card pad alert">${ALERT.replace(/<h2>.*?<\/h2>/, "<h2>Das Wichtigste</h2>")}</section>${part("Im Detail", PRIVACY)}${part("Genauigkeit", ACCURACY)}${part("Urheberrecht", COPYRIGHT)}
-    <p class="mute" style="margin-top:16px">Du findest diese Hinweise jederzeit unter «Hilfe».</p></details></div><div class="foot"><button class="btn pri" data-act="noticeOk">Verstanden</button></div></div>`;
+    <p class="mute" style="margin-top:16px">Du findest diese Hinweise jederzeit unter «Mehr» → «Datenschutz».</p></details></div><div class="foot"><button class="btn pri" data-act="noticeOk">Verstanden</button></div></div>`;
   d.showModal(); $("#consentTitle").focus(); d.scrollTop = 0;
 }
-const helpSheet = (open) => sheet(`${sheetHead("Hilfe")}<div class="help"><section class="card pad alert">${ALERT}</section>
-  ${help("Datenschutz im Detail", PRIVACY, open === "privacy")}
+const privacySheet = () => sheet(`${sheetHead("Datenschutz")}<div class="help"><section class="card pad alert">${ALERT}</section>
+  ${help("Datenschutz im Detail", PRIVACY, true)}
+  ${help("Genauigkeit der Inhalte", ACCURACY)}
+  ${help("Urheberrecht", COPYRIGHT)}</div>`);
+const helpSheet = () => sheet(`${sheetHead("Hilfe")}<div class="help"><section class="card pad alert">${ALERT}</section>
+  ${help("Datenschutz im Detail", PRIVACY)}
   ${help("Genauigkeit der Inhalte", ACCURACY)}
   ${help("Urheberrecht", COPYRIGHT)}
   ${help("Gute Fotos für die Texterkennung", ["Nimm nur den Artikel ins Bild, ohne die Nachbarartikel.", "Geh nah ran und leg das Papier flach hin.", "Tippe auf «Zuschneiden», wenn zu viel auf dem Foto ist. Das geht auch später: Tippe im Artikel auf das Foto.", "Mehrere Fotos verteilst du nach dem Aufnehmen frei: Zwei können einen Artikel ergeben und ein drittes einen eigenen.", LOKAL && "Gelesen wird gedruckter Text auf Deutsch. Handschrift erkennt die App auf dem Gerät nicht."])}
@@ -648,21 +652,32 @@ ${items.map((a, i) => `${i}. ${a.title}. ${a.a1.slice(0, 300) || a.text.slice(0,
 }
 
 // ---------- Mehr ----------
-const viewMore = () => `${head("Mehr ⚙️")}
-  <p class="mute" style="margin:2px 0 14px">DAYEZO ${DZ.app("Ausschnitte")}</p>
-  ${sec("Aufräumen")}<section class="card pad"><b>Wann soll die App nachfragen?</b><p class="mute">Gilt für neue Artikel. Bei jedem Artikel kannst du die Frist einzeln ändern. Die Frage erscheint, wenn du die App öffnest.</p>
-    <div class="chips wrap" style="margin-top:8px">${termChips(settings.term, "defTerm")}</div></section>
-  ${sec("Persönlich")}<section class="card pad"><label for="name" style="margin-top:0">Wie heisst du?</label><input id="name" value="${h(settings.name)}" maxlength="40" autocomplete="given-name" placeholder="Für die Begrüssung"></section>
-  <div style="margin-top:12px"><button class="card row" style="width:100%" data-dz-open="lang" lang="${DZ.lang}" aria-haspopup="dialog"><span class="tile" style="background:var(--line)" aria-hidden="true">🌐</span><span><b class="ti">${DZ.t("lang")}</b><span class="st">${DZ.name}</span></span></button></div>
-  ${sec("Themen")}${fold("mehr", plural(settings.themes.length, "Thema", "Themen"), `${settings.themes.map((t) => `<button class="set" data-act="editTheme" data-v="${h(t.id)}"><span><b>${mark(t)} ${h(t.name)}</b><span class="mute">${h(t.subs.join(", ") || "Keine Unterthemen")}</span></span><span class="mute">Ändern</span></button>`).join("")}`, 'class="card" style="padding:4px 16px"')}
-  <div class="btns"><button class="btn sm" data-act="editTheme" data-v="">Neues Thema</button>${!mine.size && settings.hideExamples ? '<button class="btn sm" data-act="showEx">Beispiele zeigen</button>' : ""}</div>
-  ${LOKAL ? `${sec("Sicherung")}<section class="card pad"><p class="mute">Deine Artikel liegen nur auf diesem Gerät. Speichere sie ab und zu als Datei, samt Notizen und Fotos. ${settings.backupAt ? `Letzte Sicherung: ${day(settings.backupAt)}.` : "Du hast noch keine Sicherung gespeichert."}</p>
-    <div class="btns"><button class="btn sm pri" data-act="backupSave" ${mine.size ? "" : "disabled"}>Sicherung speichern</button><button class="btn sm" data-act="backupLoad">Sicherung laden</button></div></section>` : ""}
-  ${sec("Gut zu wissen")}<section class="card pad">${LOKAL ? `<p class="mute">${SHORT}</p><div class="btns"><button class="btn sm" data-act="help" data-v="privacy">Datenschutz und Hilfe</button></div></section>
-  <details class="card" style="margin-top:20px;padding:4px 16px"><summary>Erweitert</summary><form data-form="key" style="padding-bottom:16px"><p class="mute">Mit einem eigenen Claude-API-Schlüssel liest die KI Fotos genauer, schreibt beide Teile der Zusammenfassung, ordnet zu und sucht Zusammenhänge. Fotos und Texte gehen dafür an Anthropic, und die Kosten laufen über dein API-Konto. Der Schlüssel bleibt in diesem Browser.</p>
-    <label for="apiKey">API-Schlüssel</label><input id="apiKey" type="password" autocomplete="off" placeholder="${LOKAL.hasKey() ? "Gespeichert" : "sk-ant-…"}"><label class="ok"><input type="checkbox" id="apiOk" required><span>Ich bin einverstanden, dass Fotos, Texte und Notizen für die KI an Anthropic gehen.</span></label><div class="btns"><button class="btn sm pri">Speichern</button>${LOKAL.hasKey() ? '<button type="button" class="btn sm" data-act="dropKey">Entfernen</button>' : ""}</div></form></details>` : `<p class="mute">${SHORT}</p><div class="btns"><button class="btn sm" data-act="help" data-v="privacy">Datenschutz und Hilfe</button></div></section>`}
+// Eine Zeile wie in allen DAYEZO-Apps: Kachel, Titel, was gerade gilt, Pfeil. Der Inhalt öffnet sich als Fenster.
+const moreRow = (icon, tint, title, state, attrs) => `<button class="card row more-row" ${attrs} aria-haspopup="dialog"><span class="tile" style="background:color-mix(in srgb,${tint} 20%,var(--card))" aria-hidden="true">${icon}</span><span><b class="ti">${title}</b><span class="st">${state}</span></span>${svg("next")}</button>`;
+const viewMore = () => {
+  const row = (key, icon, tint, title, state) => moreRow(icon, tint, title, h(state), `data-act="more-${key}"`);
+  return `${head("Mehr ⚙️")}
+  ${sec(DZ.app("Ausschnitte"))}<div class="rows">
+    ${row("term", "🧹", "#FFCB1F", "Aufräumen", settings.term ? `Nachfragen nach ${termText(settings.term).replace("Monate", "Monaten").replace("Tage", "Tagen")}` : "Nie nachfragen")}
+    ${row("themes", "🗂️", "#D97724", "Themen", `${plural(settings.themes.length, "Thema", "Themen")} bearbeiten`)}
+    ${LOKAL ? row("backup", "💾", "#00809D", "Sicherung", settings.backupAt ? `Zuletzt am ${day(settings.backupAt)}` : "Noch nie gesichert") : ""}</div>
+  ${sec("App")}<div class="rows">
+    ${row("name", "👋", "#FFCB1F", "Dein Name", settings.name || "Für die Begrüssung")}
+    ${moreRow("🌐", "#9B3FD1", DZ.t("lang"), DZ.name, `data-dz-open="lang" lang="${DZ.lang}"`)}
+    ${row("help", "📖", "#2E8B57", "Hilfe", "Alle Funktionen kurz erklärt")}
+    ${row("privacy", "🔒", "#3F5BD9", "Datenschutz", "Was die App speichert")}
+    ${LOKAL ? row("key", "🧰", "#6B7280", "Erweitert", LOKAL.hasKey() ? "KI ist an, API-Schlüssel gespeichert" : "API-Schlüssel für die KI") : ""}</div>
   ${sec("Darstellung")}<div class="seg" role="group" aria-label="Darstellung">${[["light", "☀️ Hell"], ["dark", "🌙 Dunkel"], ["auto", "Wie das Gerät"]].map(([k, t]) => `<button data-act="look" data-v="${k}" aria-pressed="${look === k}">${t}</button>`).join("")}</div>
-  <div style="margin-top:22px"><button class="card row" style="width:100%" data-dz-open="dayezo" lang="${DZ.lang}" aria-haspopup="dialog"><span class="tile" style="background:var(--line)" aria-hidden="true">${DZ.mark(34)}</span><span><b class="ti">DAYEZO</b><span class="st">${DZ.t("claim")}</span></span></button></div>`;
+  <div class="rows" style="margin-top:22px">${moreRow(DZ.mark(34), "#6B7280", "DAYEZO", DZ.t("claim"), `data-dz-open="dayezo" lang="${DZ.lang}"`)}</div>`;
+};
+const termSheet = () => sheet(`${sheetHead("Aufräumen")}<b>Wann soll die App nachfragen?</b><p class="mute">Gilt für neue Artikel. Bei jedem Artikel kannst du die Frist einzeln ändern. Die Frage erscheint, wenn du die App öffnest.</p><div class="chips wrap" style="margin-top:8px">${termChips(settings.term, "defTerm")}</div>`);
+const themesSheet = () => sheet(`${sheetHead("Themen")}<div class="btns" style="margin:0 0 12px"><button class="btn sm pri" data-act="editTheme" data-v="" data-list="1">Neues Thema</button>${!mine.size && settings.hideExamples ? '<button class="btn sm" data-act="showEx">Beispiele zeigen</button>' : ""}</div>
+  <section class="card" style="padding:4px 16px">${settings.themes.map((t) => `<button class="set" data-act="editTheme" data-v="${h(t.id)}" data-list="1"><span><b>${mark(t)} ${h(t.name)}</b><span class="mute">${h(t.subs.join(", ") || "Keine Unterthemen")}</span></span><span class="mute">Ändern</span></button>`).join("")}</section>`);
+const backupSheet = () => sheet(`${sheetHead("Sicherung")}<p class="mute">Deine Artikel liegen nur auf diesem Gerät. Speichere sie ab und zu als Datei, samt Notizen und Fotos. ${settings.backupAt ? `Letzte Sicherung: ${day(settings.backupAt)}.` : "Du hast noch keine Sicherung gespeichert."}</p>
+  <div class="btns"><button class="btn pri" data-act="backupSave" ${mine.size ? "" : "disabled"}>Sicherung speichern</button><button class="btn" data-act="backupLoad">Sicherung laden</button></div>`);
+const nameSheet = () => sheet(`${sheetHead("Dein Name")}<form data-form="name"><label for="name">Wie heisst du?</label><input id="name" value="${h(settings.name)}" maxlength="40" autocomplete="given-name" placeholder="Für die Begrüssung"><div class="btns"><button class="btn pri">Speichern</button></div></form>`);
+const keySheet = () => sheet(`${sheetHead("Erweitert")}<form data-form="key"><p class="mute">Mit einem eigenen Claude-API-Schlüssel liest die KI Fotos genauer, schreibt beide Teile der Zusammenfassung, ordnet zu und sucht Zusammenhänge. Fotos und Texte gehen dafür an Anthropic, und die Kosten laufen über dein API-Konto. Der Schlüssel bleibt in diesem Browser.</p>
+    <label for="apiKey">API-Schlüssel</label><input id="apiKey" type="password" autocomplete="off" placeholder="${LOKAL.hasKey() ? "Gespeichert" : "sk-ant-…"}"><label class="ok"><input type="checkbox" id="apiOk" required><span>Ich bin einverstanden, dass Fotos, Texte und Notizen für die KI an Anthropic gehen.</span></label><div class="btns"><button class="btn sm pri">Speichern</button>${LOKAL.hasKey() ? '<button type="button" class="btn sm" data-act="dropKey">Entfernen</button>' : ""}</div></form>`);
 // Fristen stehen überall in Monaten. Gespeichert sind Tage, ältere eigene Fristen bleiben, wie sie sind.
 const termText = (d) => (d === 365 ? "12 Monate" : d % 30 ? plural(d, "Tag", "Tage") : plural(d / 30, "Monat", "Monate"));
 const months = (n) => (+n === 12 ? 365 : Math.round(n) * 30), asMonths = (d) => (d === 365 ? 12 : d && d % 30 === 0 ? d / 30 : "");
@@ -1316,7 +1331,7 @@ const ACT = {
   theme: (b) => { S.theme = b.dataset.v || null; S.bundle = null; S.moreBundles = false; S.tq = S.sub = ""; S.sort = "neu"; S.limit = 40; render(); scrollTo(0, 0); },
   sub: (b) => { S.sub = b.dataset.v; render(); },
   sortAI, aiPatterns,
-  editTheme: (b) => editThemeSheet(settings.themes.find((t) => t.id === b.dataset.v)),
+  editTheme: (b) => { editThemeSheet.list = !!b.dataset.list; editThemeSheet(settings.themes.find((t) => t.id === b.dataset.v)); },
   tEmoji: (b) => {
     const { icon, ...d } = readThemeForm(), v = b.dataset.v, y = $("#sheet").scrollTop;
     editThemeSheet(null, { ...d, picked: true, ...(v === "icon" ? { emoji: "", icon } : v === "letters" ? { emoji: "", icon: letterIcon(d.name) } : v === "was" ? { emoji: "", icon: d.was.icon } : { emoji: v }) }); $("#sheet").scrollTop = y;
@@ -1364,7 +1379,9 @@ const ACT = {
       toast("Foto gelöscht.", "Rückgängig", () => { clearTimeout(t); const a = get(id); if (a) change(a, { photos: [...a.photos.slice(0, at), gone, ...a.photos.slice(at)] }); }, 7000);
     });
   },
-  help: (b) => helpSheet(b.dataset.v), noticeOk: () => { if (saveSettings({ noticeSeen: true })) askConsent(); },
+  help: (b) => (b.dataset.v === "privacy" ? privacySheet() : helpSheet()),
+  "more-term": termSheet, "more-themes": themesSheet, "more-backup": backupSheet, "more-name": nameSheet, "more-help": helpSheet, "more-privacy": privacySheet, "more-key": keySheet,
+  noticeOk: () => { if (saveSettings({ noticeSeen: true })) askConsent(); },
   dropDraft: () => { const d = S.draft; S.draft = null; render(); toast("Entwurf verworfen.", "Rückgängig", () => { S.draft = d; render(); }, 7000); },
   addNote: (b) => { const t = $("#note").value.trim(), a = get(b.dataset.id); if (t) { $("#note").value = ""; change(a, { notes: [{ id: uid(), t: t.slice(0, 5000), at: Date.now() }, ...a.notes] }); toast("Notiz gespeichert."); } else { $("#note").focus(); toast("Schreib zuerst etwas."); } },
   editNote: (b) => { const a = get(b.dataset.id), n = a.notes.find((x) => x.id === b.dataset.v); sheet(`${sheetHead("Notiz ändern")}<form data-form="note" data-id="${h(a.id)}" data-v="${h(n.id)}"><textarea id="eNote" rows="5" aria-label="Notiz">${h(n.t)}</textarea><div class="btns"><button class="btn pri">Speichern</button></div></form><div class="btns"><button class="btn del" data-act="delNote" data-id="${h(a.id)}" data-v="${h(n.id)}">Notiz löschen</button></div>`); },
@@ -1384,7 +1401,7 @@ const ACT = {
   dropKey: () => useKey(""),
   askDelete: (b) => deleteSheet(get(b.dataset.id)),
   delete: (b) => { const a = get(b.dataset.id); closeSheet(); if (isDue(a)) S.cleaned = true; removeArticle(a); },
-  defTerm: (b) => { if (b.dataset.v !== "own") return saveSettings({ term: +b.dataset.v }); sheet(`${sheetHead("Eigene Frist")}<form data-form="term"><label for="tDays">Nachfragen nach so vielen Monaten</label><input id="tDays" type="number" min="1" max="120" inputmode="numeric" value="${asMonths(settings.term || 90)}" required><div class="btns"><button class="btn pri">Speichern</button></div></form>`); },
+  defTerm: (b) => { if (b.dataset.v !== "own") return saveSettings({ term: +b.dataset.v }) && termSheet(); sheet(`${sheetHead("Eigene Frist")}<form data-form="term"><label for="tDays">Nachfragen nach so vielen Monaten</label><input id="tDays" type="number" min="1" max="120" inputmode="numeric" value="${asMonths(settings.term || 90)}" required><div class="btns"><button class="btn pri">Speichern</button></div></form>`); },
 };
 function keepFor(a, days) {
   const at = days ? midnight(Date.now() + days * DAY) : null;
@@ -1396,7 +1413,7 @@ async function useKey(key) {
   if (!LOKAL.setKey(key)) return toast("Der Schlüssel konnte nicht gespeichert werden.");
   sample = await LOKAL.use("sample");
   canImages = sample ? (await sample.limits()).images.maxCount : 0;
-  render(); toast(key ? "Schlüssel gespeichert. Die KI ist jetzt an." : "Schlüssel entfernt.");
+  closeSheet(); render(); toast(key ? "Schlüssel gespeichert. Die KI ist jetzt an." : "Schlüssel entfernt.");
 }
 Object.assign(ACT, {
   cropClose: () => $("#crop").close(),
@@ -1458,8 +1475,9 @@ const FORM = {
   key: () => { const k = $("#apiKey").value.trim(); if (!k.startsWith("sk-ant-")) return toast("Ein Schlüssel beginnt mit sk-ant-."); $("#apiKey").blur(); useKey(k); },
   keepOwn: (f) => keepFor(get(f.dataset.id), months($("#ownDays").value)),
   bundle: (f) => { if (setBundle(f.dataset.key, { name: $("#bName").value.trim(), emoji: f.dataset.emoji })) closeSheet(); },
-  term: () => saveSettings({ term: months($("#tDays").value) }) && closeSheet(),
-  theme: () => { const { picked, busy, was, ...d } = readThemeForm(); if (!d.name) return; const same = findTheme(d.name); if (same && same.id !== d.id) return toast("Dieses Thema gibt es schon."); const themes = d.id ? settings.themes.map((t) => (t.id === d.id ? d : t)) : [...settings.themes, { ...d, id: uid() }]; if (saveSettings({ themes })) closeSheet(); },
+  term: () => saveSettings({ term: months($("#tDays").value) }) && termSheet(),
+  theme: () => { const { picked, busy, was, ...d } = readThemeForm(); if (!d.name) return; const same = findTheme(d.name); if (same && same.id !== d.id) return toast("Dieses Thema gibt es schon."); const themes = d.id ? settings.themes.map((t) => (t.id === d.id ? d : t)) : [...settings.themes, { ...d, id: uid() }]; if (saveSettings({ themes })) editThemeSheet.list ? themesSheet() : closeSheet(); },
+  name: () => saveSettings({ name: $("#name").value.trim() }) && closeSheet(),
   article: () => {
     readEdit(); const e = S.edit; addTyped(e);
     const { topics, themes } = settle(e.topics), a = get(e.id);
@@ -1489,7 +1507,7 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "f-title" && S.draft?.miss) { S.draft.miss = false; $("#f-miss")?.remove(); }
   if (e.target.id === "f-days") { const n = +e.target.value; if (n >= 1 && n <= 120) { S.draft.term = months(n); e.target.closest(".tiles").querySelectorAll("button.opt").forEach((b) => b.setAttribute("aria-pressed", "false")); e.target.closest(".opt").style.borderColor = "var(--ink)"; } }
 });
-document.addEventListener("change", (e) => { if (e.target.dataset.share) { share[e.target.dataset.share] = e.target.checked; const y = $("#sheet").scrollTop; shareSheet(); $("#sheet").scrollTop = y; } if (e.target.id === "name") saveSettings({ name: e.target.value.trim() }); });
+document.addEventListener("change", (e) => { if (e.target.dataset.share) { share[e.target.dataset.share] = e.target.checked; const y = $("#sheet").scrollTop; shareSheet(); $("#sheet").scrollTop = y; } });
 $("#cam").addEventListener("change", (e) => addFiles(e.target));
 $("#pick").addEventListener("change", (e) => addFiles(e.target));
 addEventListener("claude:export", (e) => { if ($("#list")) e.detail.setRows("#list", all().map((a) => ({ Titel: a.title, Thema: topic(a), Quelle: a.source, "Worum es geht": a.a1, "Was du mitnimmst": a.a2, Notizen: a.notes.map((n) => n.t).join(" / "), Löschfrage: a.reviewAt ? day(a.reviewAt) : "" }))); });
